@@ -54,6 +54,11 @@
                   <i class="bi bi-list-ul me-2"></i>Lista de certificados
                 </a>
               </li>
+               <li>
+                <a class="dropdown-item" routerLink="/pimage" routerLinkActive="active" (click)="isCollapsed = true">
+                  <i class="bi bi-image me-2"></i>Procesar imagen
+                </a>
+              </li>
               <li><hr class="dropdown-divider"></li>
               <li>
                 <a class="dropdown-item" routerLink="/admin-cert" routerLinkActive="active" (click)="isCollapsed = true">
@@ -84,17 +89,23 @@
                   <i class="bi bi-plus-circle me-2"></i>Calcular un nuevo CMC
                 </a>
               </li>
+               <li>
+                <a class="dropdown-item" routerLink="/calcmc" routerLinkActive="active" (click)="isCollapsed = true">
+                  <i class="bi bi-calculator me-2"></i>Modulo de cálculo del CMC
+                </a>
+              </li>
               <li><hr class="dropdown-divider"></li>
               <li>
                 <a class="dropdown-item" routerLink="/cmc-list" routerLinkActive="active" (click)="isCollapsed = true">
                   <i class="bi bi-card-list me-2"></i>Lista de CMC
                 </a>
               </li>
+
             </ul>
           </li>
 
           <!-- Herramientas -->
-          <li class="nav-item dropdown" [class.show]="dropdowns.herramientas">
+          <!--<li class="nav-item dropdown" [class.show]="dropdowns.herramientas">
             <a
               class="nav-link dropdown-toggle"
               href="javascript:void(0)"
@@ -104,21 +115,32 @@
               <i class="bi bi-tools me-1"></i>Herramientas
             </a>
             <ul class="dropdown-menu" [class.show]="dropdowns.herramientas">
+
+
+            </ul>
+          </li>-->
+
+          <!-- Toma de datos -->
+          <li class="nav-item dropdown" [class.show]="dropdowns.toma_datos">
+            <a
+              class="nav-link dropdown-toggle"
+              href="javascript:void(0)"
+              role="button"
+              [attr.aria-expanded]="dropdowns.toma_datos"
+              (click)="toggleDropdown($event, 'toma_datos')">
+              <i class="bi bi-clipboard-data me-2"></i>Toma de datos
+            </a>
+            <ul class="dropdown-menu" [class.show]="dropdowns.toma_datos">
               <li>
-                <a class="dropdown-item" routerLink="/calcmc" routerLinkActive="active" (click)="isCollapsed = true">
-                  <i class="bi bi-calculator me-2"></i>Cálculo de CMC
-                </a>
-              </li>
-              <li>
-                <a class="dropdown-item" routerLink="/pimage" routerLinkActive="active" (click)="isCollapsed = true">
-                  <i class="bi bi-image me-2"></i>Procesar imagen
+                <a class="dropdown-item" routerLink="/toma-datos-exp" routerLinkActive="active" (click)="isCollapsed = true">
+                  <i class="bi bi-speedometer2 me-2"></i>Toma de datos de Repetibilidad y Reproducibilidad
                 </a>
               </li>
             </ul>
           </li>
 
           <!-- Incertidumbres -->
-          <li class="nav-item dropdown" [class.show]="dropdowns.incertidumbres">
+          <!--<li class="nav-item dropdown" [class.show]="dropdowns.incertidumbres">
             <a
               class="nav-link dropdown-toggle"
               href="javascript:void(0)"
@@ -135,12 +157,17 @@
               </li>
               <li><hr class="dropdown-divider"></li>
               <li>
-                <a class="dropdown-item" routerLink="/inc-repetyreprod" routerLinkActive="active" (click)="isCollapsed = true">
-                  <i class="bi bi-gear me-2"></i>Administración de Incertidumbres
+                <a class="dropdown-item" routerLink="/toma-datos" routerLinkActive="active" (click)="isCollapsed = true">
+                  <i class="bi bi-clipboard-data me-2"></i>Toma de datos
+                </a>
+              </li>
+               <li>
+                <a class="dropdown-item" routerLink="/toma-datos-exp" routerLinkActive="active" (click)="isCollapsed = true">
+                  <i class="bi bi-clipboard-data me-2"></i>Toma de Reproducibilidad y REpetibilidad
                 </a>
               </li>
             </ul>
-          </li>
+          </li>-->
         }
       </ul>
     </div>

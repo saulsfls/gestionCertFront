@@ -353,8 +353,9 @@
                   }
                 </option>
                 @for (pt of ptsDisponiblesParaTabla(tabla); track pt) {
-                  <option [ngValue]="pt">{{ pt }} — {{ descripcionPt(pt) }}</option>
+                  <option [ngValue]="pt">{{ descripcionPt(pt) }}</option>
                 }
+
               </select>
               @if (hayPatronSeleccionado && ptsDelPatron.length === 0) {
                 <small class="text-muted d-block mt-1">Este patrón no tiene PTs asociados; se guardará sin PT.</small>

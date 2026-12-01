@@ -18,6 +18,7 @@ import { Viewdata } from './components/test/viewdata/viewdata';
 import { Cmcsr } from './components/cmc/cmcsr/cmcsr';
 import { admininc } from './components/incertidumbres/admininc/admininc';
 import { Admincatalogo } from './components/cert/admincatalogo/admincatalogo';
+import { Tomadatosexp } from './components/incertidumbres/tomadatosexp/tomadatosexp';
 //import { Repetyreprod } from './components/incertidumbres/base/repetyreprod/repetyreprod';
 
 export const routes: Routes = [
@@ -51,7 +52,7 @@ export const routes: Routes = [
       { path: 'cmc-edit', component: Editcmc, title: 'Editar CMC'},
       //Rutas de administracion de incertidumbres
       { path: 'inc-admin', component: admininc, title: 'Administrar Fuentes de incertidumbre'},
-      //Rutas de experimentos de repetibilidad y reproducibilidad
+      { path: 'toma-datos-exp', component: Tomadatosexp, title: "Toma de Reproducibilada Repetibilidad"},
       //{ path: 'inc-repetyreprod', component: Repetyreprod, title: "Repetibilidad y reproducibilidad"}
 
     ]

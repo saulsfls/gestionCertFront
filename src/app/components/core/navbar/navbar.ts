@@ -3,7 +3,7 @@ import { Component, HostListener, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../../services/auth/auth.service';
 
-type DropdownName = 'herramientas' | 'certificados' | 'cmc' | 'incertidumbres';
+type DropdownName = 'herramientas' | 'certificados' | 'cmc' | 'incertidumbres' | 'toma_datos';
 
 @Component({
   selector: 'app-navbar',
@@ -23,19 +23,20 @@ export class Navbar {
     certificados: false,
     cmc: false,
     incertidumbres: false,
+    toma_datos: false
   };
 
   /** Cierra todos los dropdowns al hacer clic fuera */
   @HostListener('document:click')
   closeAllDropdowns(): void {
-    this.dropdowns = { herramientas: false, certificados: false, cmc: false, incertidumbres: false };
+    this.dropdowns = { herramientas: false, certificados: false, cmc: false, incertidumbres: false, toma_datos:false };
   }
 
   /** Abre/cierra un dropdown (y cierra los demás) */
   toggleDropdown(event: Event, name: DropdownName): void {
     event.stopPropagation(); // evita que el HostListener lo cierre al instante
     const wasOpen = this.dropdowns[name];
-    this.dropdowns = { herramientas: false, certificados: false, cmc: false, incertidumbres: false };
+    this.dropdowns = { herramientas: false, certificados: false, cmc: false, incertidumbres: false, toma_datos:false};
     this.dropdowns[name] = !wasOpen;
   }
 }

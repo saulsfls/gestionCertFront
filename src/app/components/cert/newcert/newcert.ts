@@ -486,7 +486,8 @@ export class Newcert implements OnInit {
 
   descripcionPt(ptId: string): string {
     if (!ptId) return '';
-    return this.ptDescripcionPorId.get(ptId) ?? ptId;
+    const desc = this.ptDescripcionPorId.get(ptId);
+    return desc && desc !== ptId ? desc : '';
   }
 
   get patronTienePts(): boolean {
@@ -864,8 +865,7 @@ export class Newcert implements OnInit {
     const nueva = this.crearEstructuraTablaInicial();
     this.resultTables.push(nueva);
     this.imageStates.push(this.crearEstadoImagenVacio());
-    this.multiItemsPorTabla.push([]); // ✅ NUEVO: cada tabla tiene su propia lista
-    this.regenerarTableIds();
+    this.multiItemsPorTabla.push([]);     this.regenerarTableIds();
     if (nueva.unit) {
       this.unidadesPorTabla.set(nueva.table_id, new Set([nueva.unit]));
     }

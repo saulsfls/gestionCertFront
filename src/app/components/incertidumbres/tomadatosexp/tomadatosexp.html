@@ -1,0 +1,316 @@
+<!-- ============================================= -->
+<!-- Datos Generales                               -->
+<!-- ============================================= -->
+<div class="card mb-4 shadow-sm">
+  <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h5 class="m-0">
+      <i class="bi bi-clipboard-data me-2"></i>Toma de Datos del experimento de repetibilidad y reproducibilidad
+    </h5>
+    <div class="d-flex gap-2 flex-wrap">
+      <button type="button" class="btn btn-outline-warning btn-sm fw-bold"
+        (click)="verJson()"
+        title="Copiar JSON al portapapeles">
+        <i class="bi bi-clipboard me-1"></i>Ver JSON
+      </button>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="row g-3">
+
+      <!-- Patrón -->
+      <div class="col-md-6">
+        <label for="patronSelect" class="form-label fw-bold">
+          <i class="bi bi-diagram-3 me-1 text-secondary"></i>Patrón <span class="text-danger">*</span>
+        </label>
+        <select id="patronSelect" class="form-select"
+          [(ngModel)]="patronSeleccionadoId"
+          (ngModelChange)="onPatronChange()">
+          <option value="">-- Selecciona un patrón --</option>
+          @for (p of patrones; track p.id) {
+            <option [value]="p.id">
+              {{ p.name }} ({{ p.id }}) — {{ p.pts.length }} PT{{ p.pts.length === 1 ? '' : 's' }}
+            </option>
+          }
+        </select>
+        @if (patrones.length === 0 && !cargando) {
+          <small class="text-muted">No hay patrones con PTs asociados.</small>
+        }
+      </div>
+
+      <!-- PT: solo descripción -->
+      <div class="col-md-6">
+        <label for="ptSelect" class="form-label fw-bold">
+          <i class="bi bi-journal-code me-1 text-secondary"></i>PT <span class="text-danger">*</span>
+        </label>
+        <select id="ptSelect" class="form-select"
+          [(ngModel)]="ptSeleccionado"
+          [disabled]="!patronSeleccionadoId || ptsDisponibles.length === 0">
+          <option value="">
+            {{ !patronSeleccionadoId
+                ? '-- Primero selecciona un patrón --'
+                : (ptsDisponibles.length === 0
+                    ? '-- Este patrón no tiene PTs --'
+                    : '-- Selecciona un PT --') }}
+          </option>
+          @for (p of ptsDisponibles; track p.pt) {
+            <option [value]="p.pt">{{ p.descripcion }}</option>
+          }
+        </select>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ============================================= -->
+<!-- Data Tables                                   -->
+<!-- ============================================= -->
+<div class="container my-4">
+  <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <h3 class="fw-bold m-0">
+      <i class="bi bi-table me-2"></i>Data Tables
+    </h3>
+    <button class="btn btn-outline-success btn-lg" type="button" (click)="agregarTabla()">
+      <i class="bi bi-plus-lg me-1"></i>Agregar Nueva Tabla
+    </button>
+  </div>
+
+  @if (tablas.length === 0) {
+    <div class="alert alert-info">
+      <i class="bi bi-info-circle me-1"></i>
+      No hay tablas. Presiona <strong>Agregar Nueva Tabla</strong> para comenzar.
+    </div>
+  }
+
+  @for (tabla of tablas; track $index; let i = $index) {
+    <div class="card mb-4 border-light shadow-sm">
+
+      <div class="card-header bg-black text-white d-flex justify-content-between align-items-center">
+        <span class="fs-5 fw-bold">
+          <i class="bi bi-table me-1"></i>Tabla #{{ i + 1 }}
+          @if (tabla.unit) {
+            <span class="badge bg-light text-black ms-2">
+              <i class="bi bi-rulers me-1"></i>{{ tabla.unit }}
+            </span>
+          }
+          <span class="badge bg-secondary ms-2">{{ tabla.clave_u }}</span>
+        </span>
+        @if (tablas.length > 1) {
+          <button class="btn btn-danger btn-sm" type="button" (click)="eliminarTabla(i)">
+            <i class="bi bi-trash me-1"></i>Eliminar Tabla
+          </button>
+        }
+      </div>
+
+      <div class="card-body">
+
+        <!-- Propiedades de la tabla -->
+        <div class="row g-3 p-3 mb-4 bg-light rounded border">
+          <h6 class="text-secondary fw-bold mb-0">
+            <i class="bi bi-sliders me-1"></i>Propiedades de la tabla
+          </h6>
+
+          <!-- Unidad de la tabla (nombre + símbolo) -->
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">
+              <i class="bi bi-rulers me-1"></i>Unidad de la tabla <span class="text-danger">*</span>
+            </label>
+            <select class="form-select"
+              [(ngModel)]="tabla.unit"
+              (ngModelChange)="onUnidadTablaChange(tabla)">
+              <option value="">-- Selecciona una unidad --</option>
+              @for (u of unidadesOpciones; track u.simbolo) {
+                <option [value]="u.simbolo">
+                  {{ u.nombre }} ({{ u.simbolo }})
+                </option>
+              }
+            </select>
+            <small class="text-muted d-block mt-1">
+              Al seleccionar una unidad se actualizarán las etiquetas de las columnas.
+            </small>
+          </div>
+
+          <!-- Valor de referencia -->
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">
+              <i class="bi bi-hash me-1"></i>Valor de referencia <span class="text-danger">*</span>
+            </label>
+            <select class="form-select mb-2"
+              [(ngModel)]="tabla.ref_value_mode"
+              (ngModelChange)="onRefModeChange(tabla)">
+              <option value="existing">Usar valor existente</option>
+              <option value="new">Crear nuevo valor de referencia</option>
+            </select>
+
+            @if (tabla.ref_value_mode === 'existing') {
+              @if (valoresReferenciaDisponibles.length > 0) {
+                <select class="form-select"
+                  [ngModel]="tabla.ref_value"
+                  (ngModelChange)="onRefValueChange(tabla, $event)">
+                  @for (r of valoresReferenciaDisponibles; track r.value + '|' + r.unit) {
+                    <option [value]="r.value">
+                      {{ r.value }}{{ r.unit ? ' ' + r.unit : '' }}
+                    </option>
+                  }
+                </select>
+              } @else {
+                <div class="alert alert-warning py-2 px-3 mb-0 small">
+                  <i class="bi bi-info-circle me-1"></i>
+                  No hay valores de referencia previos para este instrumento.
+                  Selecciona <strong>Crear nuevo valor de referencia</strong>.
+                </div>
+              }
+            }
+
+            @if (tabla.ref_value_mode === 'new') {
+              <input type="number" class="form-control"
+                [(ngModel)]="tabla.ref_value" placeholder="0">
+            }
+          </div>
+
+          <!-- clave_u -->
+          <div class="col-md-3">
+            <label class="form-label fw-semibold small">
+              <i class="bi bi-key me-1"></i>clave_u
+            </label>
+            <input type="text" class="form-control" [value]="tabla.clave_u" disabled>
+          </div>
+
+          <!-- Comentarios -->
+          <div class="col-md-9">
+            <label class="form-label fw-semibold small">
+              <i class="bi bi-chat-left-text me-1"></i>Comentarios
+            </label>
+            <input type="text" class="form-control"
+              [(ngModel)]="tabla.comments" placeholder="Sin comentarios">
+          </div>
+        </div>
+
+        <!-- Estructura y columnas -->
+        <div class="d-flex justify-content-between align-items-center mt-4">
+          <h6 class="fw-bold m-0">
+            <i class="bi bi-grid-3x3 me-1"></i>Estructura y Resultados
+          </h6>
+          <button class="btn btn-outline-primary btn-sm" type="button" (click)="agregarColumna(tabla)">
+            <i class="bi bi-plus-lg me-1"></i>Agregar Columna
+          </button>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-bordered align-middle mt-2">
+            <thead class="table-secondary">
+              <tr>
+                @for (col of tabla.columns; track col.key; let j = $index) {
+                  <th class="p-2" style="min-width: 170px;">
+                    <div class="d-flex flex-column gap-1">
+                      <div class="d-flex justify-content-between align-items-center">
+                        <span class="badge bg-dark">
+                          <i class="bi bi-columns-gap me-1"></i>Col {{ j + 1 }}
+                        </span>
+                        @if (tabla.columns.length > 1) {
+                          <button class="btn btn-outline-danger btn-sm p-0 px-1 border-0"
+                            type="button" (click)="eliminarColumna(tabla, j)"
+                            title="Eliminar columna">
+                            <i class="bi bi-x-lg"></i>
+                          </button>
+                        }
+                      </div>
+
+                      <!-- key editable con validación de unicidad -->
+                      <input type="text" class="form-control form-control-sm"
+                        [ngModel]="col.key"
+                        (ngModelChange)="onKeyChange(tabla, col, col.key, $event)"
+                        placeholder="key">
+
+                      <input type="text" class="form-control form-control-sm"
+                        [(ngModel)]="col.label" placeholder="label">
+
+                      <input type="text" class="form-control form-control-sm"
+                        [(ngModel)]="col.unit" placeholder="unit (opcional)">
+
+                      <select class="form-select form-select-sm fw-bold text-primary"
+                        [(ngModel)]="col.type">
+                        <option value="number">Número</option>
+                        <option value="string">Cadena de Texto</option>
+                      </select>
+
+                      <button type="button"
+                        class="w-100 mt-1 d-flex align-items-center justify-content-center gap-2 py-2 px-2 rounded-3 fw-bold border-2 bg-success bg-opacity-10 text-dark border-success"
+                        style="cursor: pointer; font-size: 0.85rem; transition: all .18s ease; letter-spacing: .3px; border-style: dashed;"
+                        (click)="abrirCargaExcel(i, j)"
+                        title="Pega una columna completa copiada de Excel">
+                        <i class="bi bi-clipboard-data"></i>
+                        <span>Cargar datos de Excel</span>
+                      </button>
+                    </div>
+                  </th>
+                }
+                <th style="width: 50px;" class="text-center align-middle"></th>
+              </tr>
+            </thead>
+
+            <tbody>
+              @for (fila of tabla.rows; track $index; let filaIndex = $index) {
+                <tr>
+                  @for (col of tabla.columns; track col.key) {
+                    <td>
+                      <input
+                        [type]="col.type === 'number' ? 'number' : 'text'"
+                        class="form-control form-control-sm"
+                        [(ngModel)]="fila[col.key]"
+                        placeholder="null">
+                    </td>
+                  }
+                  <td class="text-center align-middle">
+                    @if (tabla.rows.length > 1) {
+                      <button class="btn btn-outline-danger btn-sm"
+                        type="button" (click)="eliminarFila(tabla, filaIndex)"
+                        title="Eliminar fila">
+                        <i class="bi bi-trash"></i>
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <button class="btn btn-secondary btn-sm" type="button" (click)="agregarFila(tabla)">
+          <i class="bi bi-plus-lg me-1"></i>Agregar Fila
+        </button>
+
+      </div>
+    </div>
+  }
+
+  <!-- Botones de acción -->
+  <div class="d-flex justify-content-between align-items-center my-4 gap-2 flex-wrap">
+
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-outline-secondary btn-lg" type="button" (click)="verJson()">
+        <i class="bi bi-clipboard me-1"></i>Copiar JSON
+      </button>
+      <button class="btn btn-outline-success btn-lg" type="button" (click)="agregarTabla()">
+        <i class="bi bi-plus-lg me-1"></i>Agregar Nueva Tabla
+      </button>
+    </div>
+
+    <div class="d-flex gap-2">
+      <button type="button" class="btn btn-outline-danger btn-lg shadow-sm"
+        [disabled]="guardando" (click)="reiniciar()">
+        <i class="bi bi-x-circle me-1"></i>Reiniciar
+      </button>
+      <button type="button" class="btn btn-success btn-lg shadow-sm"
+        [disabled]="guardando" (click)="guardar()">
+        @if (guardando) {
+          <span class="spinner-border spinner-border-sm me-2"></span>
+        } @else {
+          <i class="bi bi-floppy me-1"></i>
+        }
+        {{ guardando ? 'Guardando...' : 'Guardar Hoja' }}
+      </button>
+    </div>
+
+  </div>
+</div>
