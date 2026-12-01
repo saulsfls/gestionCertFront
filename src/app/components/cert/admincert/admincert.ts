@@ -44,6 +44,10 @@ export class admincert implements OnInit {
   }
 
 async verificarPassword(): Promise<void> {
+    if (this.auth.isSessionUnlocked()) {
+      this.obtenerCertificados();
+      return;
+    }
     const pass = await this.alert.prompt(
       'Ingrese la contraseña para acceder a la administración de certificados.',
       'Acceso restringido',

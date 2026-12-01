@@ -6,19 +6,22 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { PtService } from '../../../services/database/external/pt.service';
+import { ActivatedRoute, Router } from '@angular/router';
+
+import { PtService } from '../../../../services/database/external/pt.service';
 import {
   EquipmentService,
   PatronCruzado,
-} from '../../../services/database/external/equipment.service';
-import { AlertService } from '../../../services/core/alert.service';
-import { CatalogoService } from '../../../services/database/home/catalogo.service';
-import { HojadatosService } from '../../../services/database/home/hojadatos.service';
+} from '../../../../services/database/external/equipment.service';
+import { AlertService } from '../../../../services/core/alert.service';
+import { CatalogoService } from '../../../../services/database/home/catalogo.service';
+import { HojadatosService } from '../../../../services/database/home/hojadatos.service';
 import {
-  DataSheetCreate,
   DataSheet,
-} from '../../../models/hojadatos.models';
+  DataSheetUpdate,
+} from '../../../../models/hojadatos.models';
 
+// ── Tipos (idénticos a Tomadatosexp) ──
 interface DataTableColumn {
   key: string;
   label: string;
@@ -62,23 +65,28 @@ interface RefValueOpcion {
 const CLAVE_U_FIJA = 'U5, U6';
 
 @Component({
-  selector: 'app-toma-datos',
+  selector: 'app-edithojadatos',
   standalone: true,
   imports: [CommonModule, FormsModule],
-  templateUrl: './tomadatosexp.html',
-  styleUrl: './tomadatosexp.css',
+  templateUrl: './edithojadatos.html',
+  styleUrl: './edithojadatos.css',
 })
-export class Tomadatosexp implements OnInit {
+export class Edithojadatos implements OnInit {
   private ptService = inject(PtService);
   private equipmentService = inject(EquipmentService);
   private alert = inject(AlertService);
   private catalogoService = inject(CatalogoService);
   private hojaService = inject(HojadatosService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
   private cdr = inject(ChangeDetectorRef);
 
   // ── Estado ──
   cargando = false;
   guardando = false;
+
+  /** id de la hoja que se está editando (null = no encontrada) */
+  hojaId: number | null = null;
 
   patrones: PatronConPts[] = [];
   private ptDescripcionPorId = new Map<string, string>();
@@ -89,21 +97,28 @@ export class Tomadatosexp implements OnInit {
 
   tablas: DataTable[] = [];
   unidadesOpciones: UnidadOpcion[] = [];
-
-  /** Valores de referencia disponibles (de hojas anteriores del mismo instrumento) */
   valoresReferenciaDisponibles: RefValueOpcion[] = [];
 
+  /** key de columna de referencia por índice de tabla (para validar error) */
   private columnaRefPorTabla = new Map<number, string>();
 
   // ── Ciclo de vida ──
   async ngOnInit(): Promise<void> {
-    if (this.tablas.length === 0) {
-      this.agregarTabla();
-    }
     await this.cargarTodoAsync();
     this.cargarUnidadesCatalogo();
+
+    const idParam = this.route.snapshot.paramMap.get('id');
+    const id = idParam ? Number(idParam) : NaN;
+    if (!Number.isFinite(id)) {
+      this.alert.error('ID de hoja inválido.', 'Error de navegación');
+      this.router.navigate(['/hoja-datos-admin']);
+      return;
+    }
+    this.hojaId = id;
+    this.cargarHoja(id);
   }
 
+  // ── Carga de catálogos ──
   private cargarTodoAsync(): Promise<void> {
     this.cargando = true;
     return new Promise<void>((resolve) => {
@@ -127,8 +142,8 @@ export class Tomadatosexp implements OnInit {
 
   private cargarPatrones(resolve: () => void): void {
     this.equipmentService.getPatronesCruzados().subscribe({
-      next: (patronesCruzados: PatronCruzado[]) => {
-        this.patrones = this.agruparPatronesConPts(patronesCruzados);
+      next: (pc: PatronCruzado[]) => {
+        this.patrones = this.agruparPatronesConPts(pc);
         this.cargando = false;
         this.cdr.detectChanges();
         resolve();
@@ -141,14 +156,14 @@ export class Tomadatosexp implements OnInit {
     });
   }
 
-  private agruparPatronesConPts(patronesCruzados: PatronCruzado[]): PatronConPts[] {
+  private agruparPatronesConPts(pc: PatronCruzado[]): PatronConPts[] {
     const mapa = new Map<string, { name: string; pts: Set<string> }>();
-    for (const p of patronesCruzados) {
+    for (const p of pc) {
       const id = String(p.id || '').trim();
       if (!id) continue;
       const ptId = String(p.pt ?? '').trim();
       if (!ptId) continue;
-      if (!mapa.has(id)) mapa.set(id, { name: p.name || id, pts: new Set<string>() });
+      if (!mapa.has(id)) mapa.set(id, { name: p.name || id, pts: new Set() });
       mapa.get(id)!.pts.add(ptId);
     }
     return Array.from(mapa.entries())
@@ -170,10 +185,7 @@ export class Tomadatosexp implements OnInit {
           if (vistos.has(s)) continue;
           vistos.add(s);
           const info = this.catalogoService.infoUnidad(s);
-          opts.push({
-            simbolo: s,
-            nombre: info?.nombre?.trim() || s,
-          });
+          opts.push({ simbolo: s, nombre: info?.nombre?.trim() || s });
         }
         this.unidadesOpciones = opts.sort((a, b) =>
           a.nombre.localeCompare(b.nombre, 'es')
@@ -195,6 +207,8 @@ export class Tomadatosexp implements OnInit {
       next: (hojas: DataSheet[]) => {
         const mapa = new Map<string, RefValueOpcion>();
         for (const h of hojas ?? []) {
+          // Excluir la propia hoja en edición (para que no aparezca su ref como "existente")
+          if (h.id === this.hojaId) continue;
           const data = this.hojaService.parseData<any>(h);
           const tables = data?.['Data Table'] ?? [];
           if (!Array.isArray(tables)) continue;
@@ -206,14 +220,9 @@ export class Tomadatosexp implements OnInit {
             if (!mapa.has(key)) mapa.set(key, { value, unit });
           }
         }
-
         this.valoresReferenciaDisponibles = Array.from(mapa.values()).sort(
           (a, b) => a.value - b.value || a.unit.localeCompare(b.unit, 'es')
         );
-
-        // ── NUEVO: aplicar el menor a las tablas existentes ──
-        this.aplicarRefValuePorDefecto();
-
         this.cdr.detectChanges();
       },
       error: () => {
@@ -222,36 +231,91 @@ export class Tomadatosexp implements OnInit {
     });
   }
 
-  /**
- * Si hay valores de referencia disponibles, aplica el MENOR a todas las tablas
- * que estén en modo "existing" y que aún no tengan una selección válida.
- * Además, si la tabla no tiene unidad, la toma de la referencia elegida.
- */
-private aplicarRefValuePorDefecto(): void {
-    if (this.valoresReferenciaDisponibles.length === 0) return;
+  // ── Cargar la hoja existente ──
+  private cargarHoja(id: number): void {
+    this.cargando = true;
+    this.cdr.detectChanges();
 
-    const menor = this.valoresReferenciaDisponibles[0]; // ya viene ordenado asc
+    this.hojaService.obtenerPorId(id).subscribe({
+      next: (h: DataSheet) => {
+        this.patronSeleccionadoId = String(h.equipment_id ?? '').trim();
+        this.ptSeleccionado = String(h.pt ?? '').trim();
 
-    for (const tabla of this.tablas) {
-      if (tabla.ref_value_mode !== 'existing') continue;
+        // Cargar PTs disponibles y ref-values del patrón
+        const patron = this.patrones.find((p) => p.id === this.patronSeleccionadoId);
+        if (patron) {
+          this.ptsDisponibles = patron.pts
+            .map((ptId) => ({ pt: ptId, descripcion: this.descripcionPt(ptId) }))
+            .sort((a, b) => a.pt.localeCompare(b.pt, 'es'));
+        }
+        this.cargarValoresReferencia(this.patronSeleccionadoId);
 
-      // ¿El ref_value actual está dentro de las opciones?
-      const existe = this.valoresReferenciaDisponibles.some(
-        (r) => r.value === tabla.ref_value
-      );
-      if (!existe) {
-        tabla.ref_value = menor.value;
-      }
+        // Parsear data['Data Table'] → DataTable[]
+        const data = this.hojaService.parseData<any>(h);
+        const rawTables = data?.['Data Table'] ?? [];
+        this.tablas = Array.isArray(rawTables)
+          ? rawTables.map((t: any) => this.normalizarTabla(t))
+          : [];
 
-      // Si la tabla no tiene unidad, tomar la de la referencia
-      if (!tabla.unit && menor.unit) {
-        tabla.unit = menor.unit;
-        this.onUnidadTablaChange(tabla);
-      }
-    }
+        if (this.tablas.length === 0) {
+          this.agregarTabla();
+        }
+
+        this.cargando = false;
+        this.cdr.detectChanges();
+        this.alert.success(`Hoja #${id} cargada para edición.`, 'Listo');
+      },
+      error: (err) => {
+        this.cargando = false;
+        this.cdr.detectChanges();
+        this.alert.error(
+          err?.error?.message || 'No se pudo cargar la hoja de datos.',
+          'Error al cargar'
+        );
+        this.router.navigate(['/hoja-datos-admin']);
+      },
+    });
   }
 
-  // ── Cambio de patrón/PT ──
+  private normalizarTabla(t: any): DataTable {
+    const columns: DataTableColumn[] = Array.isArray(t?.columns)
+      ? t.columns.map((c: any) => ({
+          key: String(c.key ?? ''),
+          label: String(c.label ?? c.key ?? ''),
+          unit: c.unit ? String(c.unit) : '',
+          type: (c.type === 'string' ? 'string' : 'number') as 'number' | 'string',
+        }))
+      : [];
+
+    const rows: DataTableRow[] = Array.isArray(t?.rows)
+      ? t.rows.map((r: any) => {
+          const row: DataTableRow = {};
+          for (const c of columns) row[c.key] = r?.[c.key] ?? null;
+          return row;
+        })
+      : [];
+
+    // Detectar si el ref_value actual está entre las referencias disponibles
+    const value = Number(t?.ref_value);
+    const unit = String(t?.unit ?? '').trim();
+    const existeRef = this.valoresReferenciaDisponibles.some(
+      (r) => r.value === value
+    );
+
+    return {
+      clave_u: String(t?.clave_u ?? CLAVE_U_FIJA),
+      unit,
+      ref_value: Number.isFinite(value) ? value : 0,
+      ref_value_mode: existeRef ? 'existing' : 'new',
+      comments: String(t?.comments ?? ''),
+      columns: columns.length > 0
+        ? columns
+        : [{ key: 'col_1', label: 'Medido 1', unit, type: 'number' }],
+      rows: rows.length > 0 ? rows : [{}],
+    };
+  }
+
+  // ── Cambios de patrón/PT ──
   onPatronChange(): void {
     this.ptSeleccionado = '';
     this.ptsDisponibles = [];
@@ -287,21 +351,17 @@ private aplicarRefValuePorDefecto(): void {
       columns: [col],
       rows: [this.crearFilaVacia([col])],
     };
-
-    // Aplicar el menor ref_value si hay opciones disponibles
     if (this.valoresReferenciaDisponibles.length > 0) {
       const menor = this.valoresReferenciaDisponibles[0];
       nueva.ref_value = menor.value;
       if (menor.unit) {
         nueva.unit = menor.unit;
-        // reetiquetar la columna inicial con la unidad
         nueva.columns.forEach((c, idx) => {
           c.unit = menor.unit;
           c.label = `${menor.unit} Medido ${idx + 1}`;
         });
       }
     }
-
     this.tablas.push(nueva);
     this.cdr.detectChanges();
   }
@@ -316,11 +376,12 @@ private aplicarRefValuePorDefecto(): void {
       .then((ok) => {
         if (!ok) return;
         this.tablas.splice(index, 1);
+        this.columnaRefPorTabla.delete(index);
         this.cdr.detectChanges();
       });
   }
 
-  // ── Unidad de la tabla → renombra labels ──
+  // ── Unidad de la tabla ──
   onUnidadTablaChange(tabla: DataTable): void {
     const base = tabla.unit || '';
     tabla.columns.forEach((c, idx) => {
@@ -389,22 +450,15 @@ private aplicarRefValuePorDefecto(): void {
         ],
       },
     });
-
     if (values === null) return;
 
     const posicion = String(values['posicion'] ?? 'final');
-
-    let insertIndex: number;
-    if (posicion === 'inicio') {
-      insertIndex = 0;
-    } else if (posicion === 'final') {
-      insertIndex = tabla.columns.length;
-    } else if (posicion.startsWith('despues_de:')) {
+    let insertIndex = tabla.columns.length;
+    if (posicion === 'inicio') insertIndex = 0;
+    else if (posicion.startsWith('despues_de:')) {
       const refKey = posicion.slice('despues_de:'.length);
       const idx = tabla.columns.findIndex((c) => c.key === refKey);
       insertIndex = idx >= 0 ? idx + 1 : tabla.columns.length;
-    } else {
-      insertIndex = tabla.columns.length;
     }
 
     const nueva = this.crearColumnaVacia(insertIndex + 1, tabla.unit || '');
@@ -424,14 +478,15 @@ private aplicarRefValuePorDefecto(): void {
     if (!col) return;
     for (const row of tabla.rows) delete row[col.key];
 
+    const ti = this.tablas.indexOf(tabla);
+    if (ti >= 0 && this.columnaRefPorTabla.get(ti) === col.key) {
+      this.columnaRefPorTabla.delete(ti);
+    }
+
     this.relabelColumnas(tabla);
     this.cdr.detectChanges();
   }
 
-  /**
-   * Edición manual del key. Valida unicidad dentro de la misma tabla.
-   * Si es inválido, revierte visualmente.
-   */
   onKeyChange(
     tabla: DataTable,
     col: DataTableColumn,
@@ -439,15 +494,11 @@ private aplicarRefValuePorDefecto(): void {
     nuevoKeyRaw: string
   ): void {
     const nuevoKey = String(nuevoKeyRaw ?? '').trim();
-
-    // 1) No vacío
     if (!nuevoKey) {
       this.alert.error('El key no puede estar vacío.', 'Key inválido');
       this.forzarRevertKey(col, viejoKey);
       return;
     }
-
-    // 2) Formato permitido
     if (!/^[a-zA-Z0-9_]+$/.test(nuevoKey)) {
       this.alert.error(
         'El key solo puede contener letras, números y guión bajo.',
@@ -456,15 +507,8 @@ private aplicarRefValuePorDefecto(): void {
       this.forzarRevertKey(col, viejoKey);
       return;
     }
-
-    // 3) Sin cambios
     if (nuevoKey === viejoKey) return;
-
-    // 4) Unicidad dentro de la misma tabla
-    const duplicado = tabla.columns.find(
-      (c) => c !== col && c.key.trim() === nuevoKey
-    );
-    if (duplicado) {
+    if (tabla.columns.some((c) => c !== col && c.key.trim() === nuevoKey)) {
       this.alert.error(
         `El key "${nuevoKey}" ya existe en esta tabla.`,
         'Key duplicado'
@@ -473,14 +517,17 @@ private aplicarRefValuePorDefecto(): void {
       return;
     }
 
-    // 5) Migrar valores
     for (const row of tabla.rows) {
       row[nuevoKey] = row[viejoKey] ?? null;
       delete row[viejoKey];
     }
-
-    // 6) Aplicar
     col.key = nuevoKey;
+
+    const ti = this.tablas.indexOf(tabla);
+    if (ti >= 0 && this.columnaRefPorTabla.get(ti) === viejoKey) {
+      this.columnaRefPorTabla.set(ti, nuevoKey);
+    }
+
     this.cdr.detectChanges();
   }
 
@@ -512,7 +559,7 @@ private aplicarRefValuePorDefecto(): void {
     this.cdr.detectChanges();
   }
 
-  // ── Ref value ──
+  // ── Ref-value ──
   onRefModeChange(tabla: DataTable): void {
     if (tabla.ref_value_mode === 'new') {
       tabla.ref_value = 0;
@@ -523,17 +570,6 @@ private aplicarRefValuePorDefecto(): void {
         tabla.unit = menor.unit;
         this.onUnidadTablaChange(tabla);
       }
-    }
-    this.cdr.detectChanges();
-  }
-
-  onRefValueChange(tabla: DataTable, refValue: number | string): void {
-    const v = Number(refValue);
-    const opcion = this.valoresReferenciaDisponibles.find((r) => r.value === v);
-    tabla.ref_value = v;
-    if (opcion?.unit) {
-      tabla.unit = opcion.unit;
-      this.onUnidadTablaChange(tabla);
     }
     this.cdr.detectChanges();
   }
@@ -579,17 +615,14 @@ private aplicarRefValuePorDefecto(): void {
         ],
       },
     });
-
     if (values === null) return;
 
     const tieneEncabezado = String(values['tieneEncabezado'] ?? 'si') === 'si';
     const texto = String(values['textoExcel'] ?? '').trim();
-
     if (!texto) {
       this.alert.warning('No se recibió ningún texto para procesar.', 'Sin datos');
       return;
     }
-
     this.aplicarDatosExcel(table, col, texto, tieneEncabezado);
   }
 
@@ -613,7 +646,6 @@ private aplicarRefValuePorDefecto(): void {
 
     const encabezado = tieneEncabezado ? lineas[0] : '';
     const datos = tieneEncabezado ? lineas.slice(1) : lineas;
-
     if (datos.length === 0) {
       this.alert.warning(
         'No hay datos para cargar (solo se recibió el encabezado).',
@@ -627,12 +659,9 @@ private aplicarRefValuePorDefecto(): void {
       return v;
     };
 
-    // Crear automáticamente las filas necesarias
     while (table.rows.length < datos.length) {
       table.rows.push(this.crearFilaVacia(table.columns));
     }
-
-    // Llenar la columna en cada fila
     table.rows.forEach((row, idx) => {
       if (idx < datos.length) row[col.key] = convertir(datos[idx]);
     });
@@ -642,7 +671,6 @@ private aplicarRefValuePorDefecto(): void {
     }
 
     this.cdr.detectChanges();
-
     this.alert.success(
       `Se cargaron ${datos.length} dato(s) en la columna "${col.label}".` +
         (tieneEncabezado ? ` Encabezado: "${encabezado}".` : '') +
@@ -663,13 +691,30 @@ private aplicarRefValuePorDefecto(): void {
     return isNaN(num) ? null : num;
   }
 
+  // ── Validaciones ──
+  private validarFormulario(): string | null {
+    if (!this.patronSeleccionadoId.trim()) return 'Selecciona un patrón.';
+    if (!this.ptSeleccionado.trim()) return 'Selecciona un PT.';
+    if (this.tablas.length === 0) return 'Agrega al menos una tabla.';
+    for (let i = 0; i < this.tablas.length; i++) {
+      const t = this.tablas[i];
+      if (!t.unit.trim()) return `La tabla ${i + 1} no tiene unidad universal.`;
+      if (t.columns.length === 0) return `La tabla ${i + 1} no tiene columnas.`;
+      if (t.columns.some((c) => !c.label.trim())) {
+        return `La tabla ${i + 1} tiene columnas sin etiqueta.`;
+      }
+      if (t.rows.length === 0) return `La tabla ${i + 1} no tiene filas.`;
+    }
+    return null;
+  }
+
+  /** Valida errores ±15%. Pide columna de referencia si hay ≥2 columnas. */
   private async validarErrores(): Promise<boolean> {
-    const UMBRAL = 15; // %
+    const UMBRAL = 15;
 
     for (let ti = 0; ti < this.tablas.length; ti++) {
       const tabla = this.tablas[ti];
 
-      // 1) Determinar columna de referencia
       let colRefKey = this.columnaRefPorTabla.get(ti);
       if (tabla.columns.length === 1) {
         colRefKey = tabla.columns[0].key;
@@ -705,8 +750,7 @@ private aplicarRefValuePorDefecto(): void {
             ],
           },
         });
-
-        if (values === null) return false; // usuario canceló
+        if (values === null) return false;
         colRefKey = String(values['colRef'] ?? '');
         this.columnaRefPorTabla.set(ti, colRefKey);
       }
@@ -719,7 +763,6 @@ private aplicarRefValuePorDefecto(): void {
         return false;
       }
 
-      // 2) Calcular errores fila por fila
       const refValue = Number(tabla.ref_value);
       if (!Number.isFinite(refValue) || refValue === 0) {
         this.alert.error(
@@ -731,9 +774,8 @@ private aplicarRefValuePorDefecto(): void {
 
       const filasFallidas: number[] = [];
       tabla.rows.forEach((row, ri) => {
-        const raw = row[colRefKey!];
-        const valor = this.extraerNumeroDeTexto(raw);
-        if (valor === null) return; // fila vacía / no numérica → se ignora
+        const valor = this.extraerNumeroDeTexto(row[colRefKey!]);
+        if (valor === null) return;
         const errorPct = Math.abs((valor - refValue) / refValue) * 100;
         if (errorPct > UMBRAL) filasFallidas.push(ri + 1);
       });
@@ -748,27 +790,10 @@ private aplicarRefValuePorDefecto(): void {
         return false;
       }
     }
-
     return true;
   }
 
-  // ── Validación / serialización ──
-  private validarFormulario(): string | null {
-    if (!this.patronSeleccionadoId.trim()) return 'Selecciona un patrón.';
-    if (!this.ptSeleccionado.trim()) return 'Selecciona un PT.';
-    if (this.tablas.length === 0) return 'Agrega al menos una tabla.';
-    for (let i = 0; i < this.tablas.length; i++) {
-      const t = this.tablas[i];
-      if (!t.unit.trim()) return `La tabla ${i + 1} no tiene unidad universal.`;
-      if (t.columns.length === 0) return `La tabla ${i + 1} no tiene columnas.`;
-      if (t.columns.some((c) => !c.label.trim())) {
-        return `La tabla ${i + 1} tiene columnas sin etiqueta.`;
-      }
-      if (t.rows.length === 0) return `La tabla ${i + 1} no tiene filas.`;
-    }
-    return null;
-  }
-
+  // ── Serialización ──
   private buildDataSheet(): Record<string, any> {
     return {
       'Data Table': this.tablas.map((t) => ({
@@ -792,52 +817,42 @@ private aplicarRefValuePorDefecto(): void {
   }
 
   // ── Guardar ──
- guardar(): void {
-  const err = this.validarFormulario();
-  if (err) {
-    this.alert.warning(err, 'Validación');
-    return;
+  guardar(): void {
+    if (this.hojaId == null) {
+      this.alert.error('No hay hoja cargada para guardar.', 'Error');
+      return;
+    }
+
+    const err = this.validarFormulario();
+    if (err) {
+      this.alert.warning(err, 'Validación');
+      return;
+    }
+    void this.ejecutarGuardadoConValidacion();
   }
 
-  // Validación de errores (puede abrir formularios modales)
-  void this.ejecutarGuardadoConValidacion();
-}
-
-  private async ejecutarGuardadoConValidacion(): Promise<void> {
+ private async ejecutarGuardadoConValidacion(): Promise<void> {
     const ok = await this.validarErrores();
     if (!ok) return;
 
     const dataSheet = this.buildDataSheet();
-    const payload: DataSheetCreate = {
+
+    // Mandar también equipment_id y pt para que el backend no los rechace
+    const payload = {
       equipment_id: this.patronSeleccionadoId.trim(),
       pt: this.ptSeleccionado.trim(),
       data: dataSheet,
-    } as unknown as DataSheetCreate;
+    } as unknown as DataSheetUpdate;
 
     this.guardando = true;
     this.cdr.detectChanges();
 
-    this.hojaService.crear(payload).subscribe({
-      next: (hoja: DataSheet) => {
+    this.hojaService.actualizar(this.hojaId!, payload).subscribe({
+      next: () => {
         this.guardando = false;
-
-        // ── LIMPIEZA POST-GUARDADO ──
-        this.tablas = [];
-        this.columnaRefPorTabla.clear();
-        this.ptSeleccionado = '';
-        // (mantener el patrón seleccionado para que el usuario pueda
-        //  capturar otra hoja del mismo instrumento sin re-seleccionar)
-
-        // Recargar valores de referencia para incluir los recién guardados
-        if (this.patronSeleccionadoId) {
-          this.cargarValoresReferencia(this.patronSeleccionadoId);
-        }
-
         this.cdr.detectChanges();
-        this.alert.success(
-          `Hoja de datos guardada (ID ${hoja?.id ?? '?'}).`,
-          'Éxito'
-        );
+        this.alert.success('Hoja de datos actualizada correctamente.', 'Éxito');
+        this.router.navigate(['/hoja-datos-admin']);
       },
       error: (e) => {
         this.guardando = false;
@@ -851,11 +866,12 @@ private aplicarRefValuePorDefecto(): void {
     });
   }
 
+  // ── Utilidades ──
   async verJson(): Promise<void> {
     const data = this.buildDataSheet();
     const json = JSON.stringify(data, null, 2);
     console.groupCollapsed(
-      `%c[toma-datos] JSON actual`,
+      `%c[edithojadatos] JSON actual`,
       'color:#0d6efd;font-weight:bold'
     );
     console.log(json);
@@ -871,18 +887,26 @@ private aplicarRefValuePorDefecto(): void {
   reiniciar(): void {
     this.alert
       .confirm(
-        '¿Reiniciar el formulario? Se perderán los datos no guardados.',
-        'Reiniciar',
-        { type: 'warning', confirmText: 'Sí, reiniciar', cancelText: 'Cancelar' }
+        '¿Recargar la hoja desde el servidor? Se perderán los cambios no guardados.',
+        'Recargar',
+        { type: 'warning', confirmText: 'Sí, recargar', cancelText: 'Cancelar' }
       )
       .then((ok) => {
         if (!ok) return;
-        this.patronSeleccionadoId = '';
-        this.ptSeleccionado = '';
-        this.ptsDisponibles = [];
-        this.tablas = [];
-        this.valoresReferenciaDisponibles = [];
-        this.cdr.detectChanges();
+        if (this.hojaId != null) this.cargarHoja(this.hojaId);
+      });
+  }
+
+  cancelar(): void {
+    this.alert
+      .confirm(
+        '¿Salir sin guardar? Se perderán los cambios no guardados.',
+        'Cancelar edición',
+        { type: 'warning', confirmText: 'Sí, salir', cancelText: 'Quedarme' }
+      )
+      .then((ok) => {
+        if (!ok) return;
+        this.router.navigate(['/hoja-datos-admin']);
       });
   }
 }

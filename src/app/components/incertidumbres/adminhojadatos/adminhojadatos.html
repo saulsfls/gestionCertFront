@@ -1,1 +1,373 @@
-<p>adminhojadatos works!</p>
+<div class="container-fluid py-4">
+
+  <!-- Título y acciones -->
+  <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <h2 class="fw-bold text-primary mb-0">
+      <i class="bi bi-clipboard-data-fill me-1"></i> Administración de Hojas de Datos
+    </h2>
+    <div class="d-flex gap-2">
+      <button
+        type="button"
+        class="btn btn-outline-primary shadow-sm px-3"
+        (click)="generarReporteGeneral()"
+        [disabled]="cargando || generandoReporte || hojasFiltradas.length === 0"
+        title="Generar PDF general con todas las hojas filtradas"
+      >
+        <span *ngIf="!generandoReporte">
+          <i class="bi bi-file-earmark-pdf-fill me-1"></i> Reporte general
+        </span>
+        <span *ngIf="generandoReporte">
+          <span class="spinner-border spinner-border-sm me-2"></span>Generando…
+        </span>
+      </button>
+      <button type="button" class="btn btn-secondary shadow-sm" (click)="volver()">
+        <i class="bi bi-arrow-left me-1"></i> Volver
+      </button>
+    </div>
+  </div>
+
+  <!-- Filtros -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="row g-3 align-items-center">
+        <div class="col-md-5">
+          <label class="form-label fw-bold small text-secondary">
+            <i class="bi bi-search me-1"></i>Buscar
+          </label>
+          <input type="text" class="form-control"
+                 placeholder="ID, equipo, PT, creador…"
+                 [(ngModel)]="textoBusqueda" />
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-bold small text-secondary">
+            <i class="bi bi-cpu me-1"></i>Equipo
+          </label>
+          <select class="form-select" [(ngModel)]="filtroEquipo">
+            <option value="">Todos</option>
+            <option *ngFor="let e of equiposUnicos" [value]="e">{{ e }}</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-bold small text-secondary">
+            <i class="bi bi-journal-code me-1"></i>PT
+          </label>
+          <select class="form-select" [(ngModel)]="filtroPt">
+            <option value="">Todos</option>
+            <option *ngFor="let p of ptsUnicos" [value]="p">{{ p }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row g-2 mt-3 small text-secondary">
+        <div class="col-auto">
+          <span class="badge bg-secondary">
+            <i class="bi bi-files me-1"></i>Total: {{ hojasFiltradas.length }}
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loader -->
+  <div *ngIf="cargando" class="text-center py-5">
+    <div class="spinner-border text-danger" role="status">
+      <span class="visually-hidden">Cargando...</span>
+    </div>
+  </div>
+
+  <!-- Tabla principal -->
+  <div *ngIf="!cargando" class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+          <tr>
+            <th style="width: 90px;"><i class="bi bi-hash me-1"></i>ID</th>
+            <th style="width: 160px;"><i class="bi bi-cpu me-1"></i>Equipo</th>
+            <th style="width: 140px;"><i class="bi bi-journal-code me-1"></i>PT</th>
+            <th class="text-center" style="width: 100px;"><i class="bi bi-table me-1"></i>Tablas</th>
+            <th class="text-center" style="width: 200px;"><i class="bi bi-gear me-1"></i>Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let h of hojasFiltradas; trackBy: trackByHojaId">
+
+            <!-- Fila principal -->
+            <tr style="cursor: pointer;" (click)="toggleDetalle(h.id)">
+              <td class="fw-bold">
+                <span class="text-truncate d-inline-block w-100" [title]="h.id">#{{ h.id }}</span>
+              </td>
+              <td>
+                <span class="text-truncate d-inline-block w-100" [title]="h.equipment_id || ''">
+                  <i class="bi bi-cpu me-1 text-secondary"></i>{{ h.equipment_id || '—' }}
+                </span>
+              </td>
+              <td>
+                <span class="badge bg-light text-dark border text-truncate" [title]="h.pt || ''">
+                  <i class="bi bi-journal-code me-1"></i>{{ h.pt || '—' }}
+                </span>
+              </td>
+              <td class="text-center">
+                <span class="badge bg-dark">{{ tablasDe(h).length }}</span>
+              </td>
+              <td class="text-center">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [ngClass]="idExpandido === h.id ? 'btn-secondary' : 'btn-outline-primary'"
+                  (click)="$event.stopPropagation(); toggleDetalle(h.id)"
+                >
+                  <i class="bi me-1"
+                     [ngClass]="idExpandido === h.id ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+                  {{ idExpandido === h.id ? 'Ocultar' : 'Ver detalle' }}
+                </button>
+              </td>
+            </tr>
+
+            <!-- Panel expandido -->
+            <tr *ngIf="idExpandido === h.id" class="table-light">
+              <td colspan="5" class="p-4">
+                <div class="card border-secondary shadow-sm">
+                  <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="fw-bold">
+                      <i class="bi bi-sliders me-1"></i>Panel de Administración de la Hoja
+                    </span>
+                    <span class="badge bg-black">
+                      ID: {{ h.id }} | Equipo: {{ h.equipment_id || '—' }} | PT: {{ h.pt || '—' }}
+                    </span>
+                  </div>
+
+                  <div class="card-body">
+
+                    <!-- Datos generales y auditoría -->
+                    <div class="row g-3 mb-4">
+                      <div class="col-md-6">
+                        <ul class="list-group list-group-flush">
+                          <li class="list-group-item d-flex justify-content-between">
+                            <strong><i class="bi bi-cpu me-1 text-secondary"></i>Equipo</strong>
+                            <span>{{ h.equipment_id || '—' }}</span>
+                          </li>
+                          <li class="list-group-item d-flex justify-content-between">
+                            <strong><i class="bi bi-journal-code me-1 text-secondary"></i>PT</strong>
+                            <span>{{ h.pt || '—' }}</span>
+                          </li>
+                          <li class="list-group-item d-flex justify-content-between">
+                            <strong><i class="bi bi-table me-1 text-secondary"></i>Tablas</strong>
+                            <span>{{ tablasDe(h).length }}</span>
+                          </li>
+                        </ul>
+                      </div>
+
+                      <div class="col-md-6">
+                        <div class="border rounded p-3 h-100">
+                          <h6 class="fw-bold mb-3">
+                            <i class="bi bi-shield-check me-1"></i>Auditoría
+                          </h6>
+                          <div class="small text-secondary mb-1">
+                            <i class="bi bi-calendar-plus me-1"></i>
+                            <strong>Creado:</strong> {{ formatFechaCompleta(createdAtDe(h)) }}
+                          </div>
+                          <div class="small text-secondary mb-1">
+                            <i class="bi bi-person-plus me-1"></i>
+                            <strong>Por:</strong> {{ createdByDe(h) }}
+                          </div>
+                          <div class="small text-secondary mb-1">
+                            <i class="bi bi-calendar2-check me-1"></i>
+                            <strong>Modificado:</strong> {{ formatFechaCompleta(updatedAtDe(h)) }}
+                          </div>
+                          <div class="small text-secondary mb-1">
+                            <i class="bi bi-person-gear me-1"></i>
+                            <strong>Por:</strong> {{ updatedByDe(h) }}
+                          </div>
+                          <div class="small" [ngClass]="claseDias(diasDesde(updatedAtDe(h)))">
+                            <i class="bi bi-clock-history me-1"></i>
+                            Hace {{ diasDesde(updatedAtDe(h)) }} día(s)
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Data Tables: TODAS las propiedades visibles -->
+                    <div *ngIf="tablasDe(h).length > 0" class="mb-4">
+                      <h6 class="fw-bold mb-3">
+                        <i class="bi bi-table me-1"></i>Contenido del Data Sheet
+                      </h6>
+
+                      <div *ngFor="let t of tablasDe(h); let ti = index" class="card mb-3 border-secondary">
+                        <div class="card-header bg-secondary text-white">
+                          <span class="fw-bold">Tabla #{{ ti + 1 }}</span>
+                        </div>
+                        <div class="card-body">
+
+                          <!-- Panel de TODAS las propiedades del JSON -->
+                          <div class="row g-2 mb-3" *ngIf="propiedadesTabla(t).length > 0">
+                            <div *ngFor="let p of propiedadesTabla(t)" class="col-md-4">
+                              <div class="border rounded p-2 h-100 bg-light">
+                                <small class="text-muted d-block text-uppercase fw-bold">{{ p.key }}</small>
+                                <span class="fw-semibold text-break">{{ p.value }}</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <!-- Tabla de datos: columnas y filas dinámicas -->
+                          <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle mb-0">
+                              <thead class="table-dark">
+                                <tr>
+                                  <th style="width: 40px;">#</th>
+                                  <th *ngFor="let col of columnasDe(t)">
+                                    {{ col.label }}
+                                    <small *ngIf="col.unit" class="text-muted">({{ col.unit }})</small>
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                <tr *ngFor="let row of t.rows; let ri = index">
+                                  <td class="text-center text-muted small">{{ ri + 1 }}</td>
+                                  <td *ngFor="let col of columnasDe(t)">
+                                    {{ valorDe(row, col.key) }}
+                                  </td>
+                                </tr>
+                                <tr *ngIf="!t.rows || t.rows.length === 0">
+                                  <td [attr.colspan]="columnasDe(t).length + 1" class="text-center text-muted small">
+                                    Sin filas en esta tabla.
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div *ngIf="tablasDe(h).length === 0" class="alert alert-warning">
+                      <i class="bi bi-exclamation-triangle me-1"></i>
+                      Esta hoja no contiene tablas en su data sheet.
+                    </div>
+
+                    <!-- Vínculos -->
+                    <div class="mt-4">
+                      <h6 class="fw-bold mb-2">
+                        <i class="bi bi-link-45deg me-1"></i>Vínculos con calibraciones
+                        <span *ngIf="cargandoVinculos.has(h.id!)" class="spinner-border spinner-border-sm ms-2"></span>
+                      </h6>
+                      <div *ngIf="vinculosPorHoja.get(h.id!)?.length; else sinVinculos">
+                        <ul class="list-group list-group-flush small">
+                          <li *ngFor="let v of vinculosPorHoja.get(h.id!)"
+                              class="list-group-item d-flex justify-content-between">
+                            <span>
+                              <i class="bi bi-file-earmark-check me-1 text-success"></i>
+                              Calibración #{{ calibracionIdDe(v) }}
+                            </span>
+                            <span class="text-muted">{{ commentsDeVinculo(v) }}</span>
+                          </li>
+                        </ul>
+                      </div>
+                      <ng-template #sinVinculos>
+                        <p class="text-muted small mb-0">Sin vínculos registrados.</p>
+                      </ng-template>
+                    </div>
+
+                    <!-- Últimos resultados y presupuesto -->
+                    <div class="row g-3 mt-3">
+                      <div class="col-md-6">
+                        <h6 class="fw-bold mb-2">
+                          <i class="bi bi-graph-up me-1"></i>Últimos resultados
+                          <span *ngIf="cargandoResultados.has(h.id!)" class="spinner-border spinner-border-sm ms-2"></span>
+                        </h6>
+                        <div *ngIf="resultadosPorHoja.get(h.id!)?.length; else sinResultados">
+                          <ul class="list-group list-group-flush small">
+                            <li *ngFor="let r of resultadosPorHoja.get(h.id!)" class="list-group-item">
+                              <i class="bi bi-dot"></i>
+                              {{ labelDeResultado(r) }}:
+                              <strong>{{ valorDeResultado(r) }}</strong>
+                            </li>
+                          </ul>
+                        </div>
+                        <ng-template #sinResultados>
+                          <p class="text-muted small mb-0">Sin resultados calculados.</p>
+                        </ng-template>
+                      </div>
+
+                      <div class="col-md-6">
+                        <h6 class="fw-bold mb-2">
+                          <i class="bi bi-calculator me-1"></i>Presupuesto
+                        </h6>
+                        <button class="btn btn-outline-primary btn-sm mb-2"
+                                (click)="cargarPresupuesto(h)"
+                                [disabled]="!h.equipment_id || !h.pt">
+                          <i class="bi bi-arrow-clockwise me-1"></i>Cargar presupuesto
+                        </button>
+                        <div *ngIf="presupuestoPorHoja.get(h.id!)?.length; else sinPresupuesto">
+                          <ul class="list-group list-group-flush small">
+                            <li *ngFor="let r of presupuestoPorHoja.get(h.id!)" class="list-group-item">
+                              <i class="bi bi-dot"></i>
+                              {{ labelDeResultado(r) }}:
+                              <strong>{{ valorDeResultado(r) }}</strong>
+                            </li>
+                          </ul>
+                        </div>
+                        <ng-template #sinPresupuesto>
+                          <p class="text-muted small mb-0">Presiona el botón para cargar.</p>
+                        </ng-template>
+                      </div>
+                    </div>
+
+                    <!-- Botones de acción -->
+                    <div class="d-flex justify-content-end align-items-center gap-2 mt-4 flex-wrap">
+                      <button
+                        type="button"
+                        class="btn btn-warning fw-bold"
+                        (click)="editarHoja(h)"
+                        title="Editar hoja en el editor completo"
+                      >
+                        <i class="bi bi-pencil-square me-1"></i> Editar
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn btn-outline-success"
+                        (click)="vincularHoja(h)"
+                        title="Vincular a una calibración"
+                      >
+                        <i class="bi bi-link-45deg me-1"></i> Vincular
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn btn-primary"
+                        (click)="generarReporteIndividual(h)"
+                        [disabled]="generandoReporte"
+                        title="Generar PDF con el data sheet completo"
+                      >
+                        <i class="bi bi-file-earmark-pdf me-1"></i> Reporte
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn btn-danger"
+                        (click)="eliminarHoja(h.id)"
+                        [disabled]="cargando"
+                        title="Eliminar hoja"
+                      >
+                        <i class="bi bi-trash me-1"></i> Eliminar
+                      </button>
+                    </div>
+
+                  </div>
+                </div>
+              </td>
+            </tr>
+
+          </ng-container>
+
+          <!-- Sin resultados -->
+          <tr *ngIf="hojasFiltradas.length === 0">
+            <td colspan="5" class="text-center py-4 text-muted">
+              <i class="bi bi-search me-1"></i>
+              No se encontraron hojas de datos con los criterios seleccionados.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

@@ -534,9 +534,9 @@ export class Admincatalogo implements OnInit {
     );
   }
 
-  // ============================================================
+
   // CREAR UNIDAD
-  // ============================================================
+
 
   async crearUnidadEnMagnitud(magnitud: MagnitudRow): Promise<void> {
     const values = await this.alert.form({
@@ -601,36 +601,35 @@ export class Admincatalogo implements OnInit {
   }
 
   async editarJsonCatalogo(catalogId: CatalogoId): Promise<void> {
-    // 1) Pedir contraseña (mismo patrón que ya usas)
-    const pass = await this.alert.prompt(
-      'Ingrese la contraseña para acceder a la administración de certificados.',
-      'Acceso restringido',
-      {
-        type: 'question',
-        confirmText: 'Acceder',
-        cancelText: 'Cancelar',
-        dismissible: false,
-        prompt: { placeholder: 'Contraseña…', defaultValue: '', inputType: 'password' },
+    // 1) Verificar si ya existe un token válido de 4h para el usuario actual
+    if (!this.auth.isSessionUnlocked()) {
+      const pass = await this.alert.prompt(
+        'Ingrese la contraseña para acceder a la administración de certificados.',
+        'Acceso restringido',
+        {
+          type: 'question',
+          confirmText: 'Acceder',
+          cancelText: 'Cancelar',
+          dismissible: false,
+          prompt: { placeholder: 'Contraseña…', defaultValue: '', inputType: 'password' },
+        }
+      );
+
+      if (pass === null) return;
+      if (!pass) {
+        this.alert.error('Debes ingresar una contraseña.', 'Acceso denegado');
+        return;
       }
-    );
 
-    // 2) Canceló o vacío → salir
-    if (pass === null) return;
-    if (!pass) {
-      this.alert.error('Debes ingresar una contraseña.', 'Acceso denegado');
-      return;
+      if (!this.auth.loginWithPassword(pass)) {
+        this.alert.error('Contraseña incorrecta.', 'Acceso denegado');
+        return;
+      }
+
+      this.alert.success('Puedes editar el JSON', 'Acceso concedido');
     }
 
-    // 3) Validar contra la contraseña fija del AuthService
-    if (!this.auth.loginWithPassword(pass)) {
-      this.alert.error('Contraseña incorrecta.', 'Acceso denegado');
-      return;
-    }else{
-      this.alert.success('Puedes editar el JSON','Acceso concedido');
-    }
-
-
-    // 4) Cargar JSON actual
+    // 2) Cargar JSON actual
     let jsonActual: TitulosMap | MagnitudesMap;
     try {
       jsonActual = await new Promise((resolve, reject) => {
@@ -649,7 +648,7 @@ export class Admincatalogo implements OnInit {
 
     const jsonPretty = JSON.stringify(jsonActual, null, 2);
 
-    // 5) Abrir editor
+    // 3) Abrir editor
     const values = await this.alert.form({
       type: 'question',
       title: `Editar JSON del catálogo: ${catalogId}`,
@@ -691,7 +690,7 @@ export class Admincatalogo implements OnInit {
 
     if (values === null) return;
 
-    // 6) Validar JSON (solo sintaxis y objeto plano)
+    // 4) Validar JSON (solo sintaxis y objeto plano)
     const rawJson = String(values['json'] ?? '').trim();
     if (!rawJson) {
       this.alert.warning('El JSON está vacío.', 'Sin cambios');
@@ -719,7 +718,7 @@ export class Admincatalogo implements OnInit {
 
     const modo = String(values['modo'] ?? 'replace') as ModoActualizacionCatalogo;
 
-    // 7) Guardar
+    // 5) Guardar
     this.cargando = true;
     this.cdr.detectChanges();
 
@@ -750,9 +749,9 @@ export class Admincatalogo implements OnInit {
         },
       });
   }
-  // ============================================================
+
   // EJECUCIÓN
-  // ============================================================
+
 
   private ejecutar(
     obs: { subscribe: (o: any) => any },
@@ -785,9 +784,9 @@ export class Admincatalogo implements OnInit {
     }
   }
 
-  // ============================================================
+
   // UI HELPERS
-  // ============================================================
+
 
   private escape(s: string): string {
     return String(s ?? '')
