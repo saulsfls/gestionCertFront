@@ -60,6 +60,7 @@ export class Adminhojadatos implements OnInit {
 
   generandoReporte = false;
   idExpandido: number | null = null;
+  private tablasInternasExpandidas = new Set<string>();
 
   private eliminando = new Set<number>();
 
@@ -352,20 +353,34 @@ export class Adminhojadatos implements OnInit {
     return (h as any)?.updated_by ?? '—';
   }
 
-  calibracionIdDe(v: VinculoCalDataSheet): string | number {
-    return (v as any)?.calibracion_id ?? '—';
+   calibracionIdDe(v: VinculoCalDataSheet): string | number {
+    // El backend devuelve calc_id
+    return (v as any)?.calc_id ?? '—';
   }
 
   commentsDeVinculo(v: VinculoCalDataSheet): string {
-    return (v as any)?.comments ?? '';
+    // Como no hay campo de comentarios, mostramos el nombre de la incertidumbre o el id de la hoja
+    const uName = (v as any)?.u_name;
+    const uClave = (v as any)?.u_clave;
+    if (uName && uClave) return `${uName} (${uClave})`;
+    if (uName) return uName;
+    return `Hoja #${(v as any)?.data_sheet_id ?? '?'}`;
   }
 
+  // Para los resultados / presupuesto
   labelDeResultado(r: ResultadoModular): string {
-    return (r as any)?.label ?? (r as any)?.key ?? 'Elemento';
+    // El backend de resultados puede devolver la clave (ej. U5) o un nombre
+    return (r as any)?.u_clave ?? (r as any)?.clave ?? (r as any)?.label ?? (r as any)?.key ?? 'Incertidumbre';
   }
 
   valorDeResultado(r: ResultadoModular): string | number {
-    return (r as any)?.value ?? (r as any)?.resultado ?? '—';
+    // El backend devuelve 'uncertainty' o 'value'
+    return (r as any)?.uncertainty ?? (r as any)?.value ?? (r as any)?.resultado ?? '—';
+  }
+
+  uncertaintyDeVinculo(v: VinculoCalDataSheet): number | null {
+    const u = (v as any)?.uncertainty;
+    return u != null ? Number(u) : null;
   }
 
   formatFechaCompleta(value?: string | null): string {
@@ -403,6 +418,24 @@ export class Adminhojadatos implements OnInit {
 
   trackByHojaId(_: number, h: DataSheet): number {
     return Number(h.id);
+  }
+
+  // Método para alternar
+  toggleTablaInterna(hojaId: number | undefined, tablaIndex: number): void {
+    if (hojaId == null) return;
+
+    const key = `${hojaId}-${tablaIndex}`;
+    if (this.tablasInternasExpandidas.has(key)) {
+      this.tablasInternasExpandidas.delete(key);
+    } else {
+      this.tablasInternasExpandidas.add(key);
+    }
+    this.cdr.detectChanges();
+  }
+
+  // Método de verificación (te sugiero que esta sea la única condición):
+  estaTablaExpandida(hojaId: number, tablaIndex: number): boolean {
+    return this.tablasInternasExpandidas.has(`${hojaId}-${tablaIndex}`);
   }
 
   // ── Acciones CRUD ──

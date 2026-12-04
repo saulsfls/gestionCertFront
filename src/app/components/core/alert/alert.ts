@@ -109,6 +109,10 @@ export class Alert implements AfterViewInit, OnDestroy {
     () => this.data().size ?? 'md'
   );
 
+  protected readonly isConfirmDialog = computed<boolean>(
+    () => this.data().dialogMode === 'confirm'
+  );
+
   protected readonly resolvedSize = computed<AlertSizeOptions>(() => {
     const preset = ALERT_SIZE_PRESETS[this.size()] ?? ALERT_SIZE_PRESETS.md;
     return { ...preset, ...(this.data().sizeOptions ?? {}) };
@@ -176,6 +180,19 @@ export class Alert implements AfterViewInit, OnDestroy {
     () => this.data().cancelText !== undefined || !this.isAlertDialog()
   );
 
+  protected readonly showCancelButton = computed<boolean>(() => {
+    if (this.isForm()) return this.showCancelInForm();
+    if (this.isAlertDialog()) return false; // alert = solo Aceptar
+    if (this.isConfirmDialog()) return true; // confirm = Sí / Cancelar
+    if (this.isPrompt()) return true;
+    return false;
+  });
+
+  protected readonly confirmButtonText = computed<string>(() => {
+    if (this.isForm()) return this.submitText();
+    return this.data().confirmText ?? (this.isConfirmDialog() ? 'Aceptar' : 'Aceptar');
+  });
+
   protected readonly formValues = signal<AlertFormValues>({});
   protected readonly formErrors = signal<Record<string, string>>({});
 
@@ -242,21 +259,40 @@ export class Alert implements AfterViewInit, OnDestroy {
 
     if (this.isPrompt()) {
       this.close(this.promptValue ?? '');
-    } else {
-      this.close(true);
+      return;
     }
+
+    if (this.isConfirmDialog()) {
+      this.close(true);       // ← confirm devuelve true
+      return;
+    }
+
+    // alert (informativo) → void
+    this.close(true);
   }
 
   protected cancel(): void {
     if (this.isForm()) {
       this.close(null);
-    } else if (this.isPrompt()) {
-      this.close(null);
-    } else if (this.isAlertDialog()) {
-      this.close(undefined);
-    } else {
-      this.close(false);
+      return;
     }
+
+    if (this.isPrompt()) {
+      this.close(null);
+      return;
+    }
+
+    if (this.isConfirmDialog()) {
+      this.close(false);      // ← confirm cancelado devuelve false
+      return;
+    }
+
+    if (this.isAlertDialog()) {
+      this.close(undefined);  // alert informativo
+      return;
+    }
+
+    this.close(false);
   }
 
   protected onBackdrop(e: MouseEvent): void {

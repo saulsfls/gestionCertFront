@@ -88,6 +88,7 @@ export class Tomadatosexp implements OnInit {
   ptsDisponibles: PtAsociado[] = [];
 
   tablas: DataTable[] = [];
+  tablasColapsadas: Set<number> = new Set<number>();
   unidadesOpciones: UnidadOpcion[] = [];
 
   /** Valores de referencia disponibles (de hojas anteriores del mismo instrumento) */
@@ -306,18 +307,45 @@ private aplicarRefValuePorDefecto(): void {
     this.cdr.detectChanges();
   }
 
-  eliminarTabla(index: number): void {
-    this.alert
-      .confirm('¿Eliminar esta tabla?', 'Eliminar tabla', {
-        type: 'warning',
-        confirmText: 'Sí, eliminar',
-        cancelText: 'Cancelar',
-      })
-      .then((ok) => {
-        if (!ok) return;
-        this.tablas.splice(index, 1);
-        this.cdr.detectChanges();
-      });
+  async eliminarTabla(index: number): Promise<void> {
+    if (this.tablas.length <= 1) return;
+    if (index < 0 || index >= this.tablas.length) return;
+
+    const tabla = this.tablas[index];
+    const tieneDatos = tabla.rows?.some((fila) =>
+      tabla.columns.some((col) => fila[col.key] !== null && fila[col.key] !== '')
+    );
+
+    if (tieneDatos) {
+      const confirmado = await this.alert.confirm(
+        `La Tabla #${index + 1} tiene datos capturados. ¿Deseas eliminarla de todos modos?`,
+        'Confirmar eliminación',
+        {
+          type: 'warning',
+          confirmText: 'Sí, eliminar',
+          cancelText: 'Cancelar',
+          dismissible: false,
+        }
+      );
+      if (!confirmado) {
+        this.alert.info('Eliminación cancelada.', 'Sin cambios');
+        return;
+      }
+    }
+
+    // Eliminar
+    this.tablas.splice(index, 1);
+
+    // Reindexar colapsadas
+    const nuevoSet = new Set<number>();
+    this.tablasColapsadas.forEach((i) => {
+      if (i < index) nuevoSet.add(i);
+      else if (i > index) nuevoSet.add(i - 1);
+    });
+    this.tablasColapsadas = nuevoSet;
+
+    this.alert.success(`Tabla #${index + 1} eliminada.`, 'Tabla eliminada');
+    this.cdr.detectChanges();
   }
 
   // ── Unidad de la tabla → renombra labels ──
@@ -866,6 +894,37 @@ private aplicarRefValuePorDefecto(): void {
     } catch {
       this.alert.info('Revisa el JSON en la consola.', 'Ver JSON');
     }
+  }
+  //Control de las tablas
+  toggleTabla(index: number): void {
+    if (this.tablasColapsadas.has(index)) {
+      this.tablasColapsadas.delete(index);
+    } else {
+      this.tablasColapsadas.add(index);
+    }
+  }
+
+  /** ¿La tabla en el índice está colapsada? */
+  estaColapsada(index: number): boolean {
+    return this.tablasColapsadas.has(index);
+  }
+
+  /** Colapsa / expande todas las tablas */
+  toggleTodas(): void {
+    const todasColapsadas = this.tablas.length > 0 &&
+      this.tablas.every((_, i) => this.tablasColapsadas.has(i));
+
+    if (todasColapsadas) {
+      this.tablasColapsadas.clear();
+    } else {
+      this.tablasColapsadas = new Set(this.tablas.map((_, i) => i));
+    }
+  }
+
+  /** ¿Todas las tablas están colapsadas? (para el botón global) */
+  get todasColapsadas(): boolean {
+    return this.tablas.length > 0 &&
+      this.tablas.every((_, i) => this.tablasColapsadas.has(i));
   }
 
   reiniciar(): void {

@@ -46,18 +46,14 @@ export class IncCalService {
 
   // 2. REPETIBILIDAD — ISO 5725-3 & NIST/SEMATECH
   calcularRepetibilidad(input: RepetibilidadInput): UncertaintyOutput {
-    const { datos, porcentaje = true, referencia } = input;
+    const { porcentaje = true, referencia } = input;
 
-    if (!datos || datos.length < 1) {
-      throw new Error('datos no puede estar vacío');
-    }
-    const cols = this.stats.ncol(datos);
-    if (cols < 2) {
+    const columnas = this.normalizarColumnas(input);
+
+    if (columnas.length < 2) {
       throw new Error('Se requieren al menos 2 operadores (columnas)');
     }
-    if (datos.some(r => r.length !== cols)) {
-      throw new Error('Todas las filas deben tener la misma longitud');
-    }
+
     if (porcentaje) {
       if (referencia == null) {
         throw new Error('referencia es obligatoria cuando porcentaje=true');
@@ -67,32 +63,52 @@ export class IncCalService {
       }
     }
 
-    const datosProc = porcentaje
-      ? this.stats.toPercent(datos, referencia!)
-      : datos;
+    const colsProc = porcentaje
+      ? columnas.map(col =>
+          col.map(x => ((x - referencia!) / referencia!) * 100)
+        )
+      : columnas;
 
-    const stdev = this.stats.sdByRow(datosProc);
-    const dofArr = this.stats.dofByRow(datosProc);
-    const uncertainty = this.stats.pooledSd(stdev, dofArr);
-    const dof = dofArr.reduce((a, b) => a + b, 0);
+    // Pooled SD respetando el n individual de cada columna.
+    let sumaPonderada = 0;
+    let sumaDof = 0;
+
+    for (const col of colsProc) {
+      const n = col.length;
+      if (n < 2) continue;
+
+      const media = this.stats.mean(col);
+      const varianza =
+        col.reduce((acc, x) => acc + (x - media) ** 2, 0) / (n - 1);
+      const dof = n - 1;
+
+      sumaPonderada += varianza * dof;
+      sumaDof += dof;
+    }
+
+    if (sumaDof === 0) {
+      throw new Error(
+        'Cada columna necesita al menos 2 valores para calcular repetibilidad'
+      );
+    }
+
+    const varianzaPonderada = sumaPonderada / sumaDof;
+    const uncertainty = Math.sqrt(varianzaPonderada);
+    const dof = sumaDof;
 
     return { uncertainty, dof };
   }
 
   // 3. REPRODUCIBILIDAD — ISO 5725-3 & NIST/SEMATECH
   calcularReproducibilidad(input: ReproducibilidadInput): UncertaintyOutput {
-    const { datos, porcentaje = true, referencia } = input;
+    const { porcentaje = true, referencia } = input;
 
-    if (!datos || datos.length < 1) {
-      throw new Error('datos no puede estar vacío');
-    }
-    const cols = this.stats.ncol(datos);
-    if (cols < 2) {
+    const columnas = this.normalizarColumnas(input);
+
+    if (columnas.length < 2) {
       throw new Error('Se requieren al menos 2 operadores (columnas)');
     }
-    if (datos.some(r => r.length !== cols)) {
-      throw new Error('Todas las filas deben tener la misma longitud');
-    }
+
     if (porcentaje) {
       if (referencia == null) {
         throw new Error('referencia es obligatoria cuando porcentaje=true');
@@ -102,13 +118,32 @@ export class IncCalService {
       }
     }
 
-    const datosProc = porcentaje
-      ? this.stats.toPercent(datos, referencia!)
-      : datos;
+    const colsProc = porcentaje
+      ? columnas.map(col =>
+          col.map(x => ((x - referencia!) / referencia!) * 100)
+        )
+      : columnas;
 
-    const medias = this.stats.meanByRow(datosProc);
-    const uncertainty = Math.sqrt(this.stats.variance(medias));
-    const dof = this.stats.nrow(datosProc) - 1;
+    // Cada columna con al menos 1 valor aporta su media.
+    const medias: number[] = [];
+    for (const col of colsProc) {
+      if (col.length < 1) continue;
+      medias.push(this.stats.mean(col));
+    }
+
+    if (medias.length < 2) {
+      throw new Error(
+        'Se requieren al menos 2 columnas con datos para reproducibilidad'
+      );
+    }
+
+    const mediaGlobal = this.stats.mean(medias);
+    const varianzaMedias =
+      medias.reduce((acc, m) => acc + (m - mediaGlobal) ** 2, 0) /
+      (medias.length - 1);
+
+    const uncertainty = Math.sqrt(varianzaMedias);
+    const dof = medias.length - 1;
 
     return { uncertainty, dof };
   }
@@ -156,5 +191,44 @@ export class IncCalService {
     }
     const uncertainty = incertidumbres[incertidumbres.length - 1] / 2;
     return { uncertainty, dof: DOF_INF };
+  }
+
+  // ── HELPERS PRIVADOS ──
+
+  /**
+   * Normaliza la entrada a un arreglo de columnas independientes.
+   *
+   * Acepta dos formatos:
+   *  - `columnas: number[][]` → ya viene como [col][fila] con n libre por columna.
+   *  - `datos: number[][]`    → formato legacy [fila][col]; se transpone y se
+   *                              descartan celdas nulas o no numéricas.
+   *
+   * En ambos casos se eliminan NaN/Infinity por columna para que el cálculo
+   * no se contamine con celdas vacías.
+   */
+  private normalizarColumnas(input: {
+    datos?: number[][];
+    columnas?: number[][];
+  }): number[][] {
+    if (input.columnas && input.columnas.length) {
+      return input.columnas.map(col =>
+        (col ?? []).filter(v => Number.isFinite(v))
+      );
+    }
+
+    if (input.datos && input.datos.length) {
+      const filas = input.datos;
+      const ncols = Math.max(0, ...filas.map(f => f?.length ?? 0));
+      const cols: number[][] = Array.from({ length: ncols }, () => []);
+      for (const fila of filas) {
+        for (let c = 0; c < ncols; c++) {
+          const v = fila?.[c];
+          if (Number.isFinite(v)) cols[c].push(v as number);
+        }
+      }
+      return cols;
+    }
+
+    throw new Error('Debes proporcionar datos[][] o columnas[][]');
   }
 }

@@ -26,6 +26,8 @@ export const environment = {
   apiPatron: 'http://192.168.1.200', //Apunta al servidor CRM de la empresa, Aun falta corroborar puerto
   apiInc: 'http://192.168.1.187:3000/api/inc-data', //Api de incertidumbres
   apiCatalogo: 'http://192.168.1.187:3000/api/catalogo',//Api del catalogo de titulo
-  apiHojaDatos: 'http://192.168.1.187:3000/api/data-sheet'//Api de la hoja de datos
+  apiHojaDatos: 'http://192.168.1.187:3000/api/data-sheet',//Api de la hoja de datos
+  apiIncCal: 'http://192.168.1.187:3000/api/inc-cal',//Api de incertidumbres y calibraciones
+  apiCalDataSheet: 'http://192.168.1.187:3000/api/cal-data-sheet',
 };
 

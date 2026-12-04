@@ -1,0 +1,30 @@
+/* src/app/components/cal-inc/listcalinc/listcalinc.css */
+.tabla-calculos td {
+  vertical-align: middle;
+}
+
+.tabla-calculos tr.table-light > td {
+  background-color: #f8f9fa;
+}
+
+.font-monospace {
+  font-family: 'Courier New', monospace;
+  font-size: 0.9rem;
+}
+
+.badge {
+  font-weight: 500;
+}
+
+.card-header .badge {
+  font-size: 0.75rem;
+}
+
+.list-group-item strong {
+  min-width: 40%;
+  text-align: left;
+}
+
+.list-group-item span {
+  word-break: break-word;
+}

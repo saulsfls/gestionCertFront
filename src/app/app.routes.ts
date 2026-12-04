@@ -21,6 +21,9 @@ import { Admincatalogo } from './components/cert/admincatalogo/admincatalogo';
 import { Tomadatosexp } from './components/incertidumbres/exptomadatos/tomadatosexp/tomadatosexp';
 import { Adminhojadatos } from './components/incertidumbres/adminhojadatos/adminhojadatos';
 import { Edithojadatos } from './components/incertidumbres/exptomadatos/edithojadatos/edithojadatos';
+import { Calcrepetreprod } from './components/incertidumbres/base/calcrepetreprod/calcrepetreprod';
+import { Viewhojadatos } from './components/incertidumbres/viewhojadatos/viewhojadatos';
+import { Listcalinc } from './components/incertidumbres/listcalinc/listcalinc';
 //import { Repetyreprod } from './components/incertidumbres/base/repetyreprod/repetyreprod';
 
 export const routes: Routes = [
@@ -58,8 +61,11 @@ export const routes: Routes = [
       { path: 'toma-datos-exp', component: Tomadatosexp, title: 'Toma de Reproducibilada Repetibilidad'},
       { path: 'toma-datos-exp-edit/:id', component: Edithojadatos, title: 'Editar Toma de Datos'},
       { path: 'hoja-datos-admin', component: Adminhojadatos, title: 'Administracion de hojas de datos'},
-      //{ path: 'inc-repetyreprod', component: Repetyreprod, title: "Repetibilidad y reproducibilidad"}
+      { path: 'hoja-datos-view/:id', component: Viewhojadatos, title: 'Detalle de la hoja de datos'},
 
+      //Rutas del calculo de incertidumbre
+      { path: 'list-cal-inc', component: Listcalinc, title: 'Calculos realizados, de las incertidumbres'},
+      { path: 'cal-repet-reprod', component: Calcrepetreprod, title: 'Calculo de de repetibilidad y reproducibilidad'},
     ]
   },
   // Fallback

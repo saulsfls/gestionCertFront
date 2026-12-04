@@ -1,1 +1,300 @@
-<p>calcrepetreprod works!</p>
+<div class="container-fluid py-4">
+
+  <!-- ===================== FILTROS ===================== -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="row g-3 align-items-end">
+
+        <div class="col-12 col-md-3">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-cpu me-1"></i>Equipo
+          </label>
+          <select class="form-select form-select-sm"
+                  [(ngModel)]="selectedEquipmentId"
+                  (ngModelChange)="onEquipmentChange()"
+                  [disabled]="cargandoEquipos">
+            <option value="">— Seleccione un equipo —</option>
+            <option *ngFor="let id of equipmentIds" [value]="id">{{ id }}</option>
+          </select>
+        </div>
+
+        <div class="col-12 col-md-3">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-geo-alt me-1"></i>PT
+          </label>
+          <select class="form-select form-select-sm"
+                  [(ngModel)]="selectedPt"
+                  (ngModelChange)="onPtChange()"
+                  [disabled]="!selectedEquipmentId || ptsDisponibles.length === 0 || cargandoPts">
+            <option value="">
+              {{ !selectedEquipmentId
+                  ? '— Primero selecciona un equipo —'
+                  : (ptsDisponibles.length === 0
+                      ? '— Este equipo no tiene PTs —'
+                      : '— Seleccione un PT —') }}
+            </option>
+            <option *ngFor="let pt of ptsDisponibles" [value]="pt">{{ pt }}</option>
+          </select>
+        </div>
+
+        <div class="col-12 col-md-4">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-bullseye me-1"></i>Referencia (valor y unidad)
+          </label>
+          <select class="form-select form-select-sm"
+                  [(ngModel)]="selectedRefKey"
+                  (ngModelChange)="onReferenciaChange()"
+                  [disabled]="!selectedPt || referenciasDisponibles.length === 0 || cargandoTablas">
+            <option value="">
+              {{ !selectedPt
+                  ? '— Primero selecciona un PT —'
+                  : (referenciasDisponibles.length === 0
+                      ? '— Sin referencias —'
+                      : '— Seleccione una referencia —') }}
+            </option>
+            <option *ngFor="let r of referenciasDisponibles" [value]="r.key">
+              {{ r.label }}
+            </option>
+          </select>
+        </div>
+
+        <div class="col-12 col-md-2">
+          <button type="button"
+                  class="btn btn-sm btn-outline-secondary w-100"
+                  (click)="selectedRefKey = ''; onReferenciaChange()"
+                  [disabled]="!selectedRefKey">
+            <i class="bi bi-eraser me-1"></i>Limpiar
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== LOADER ===================== -->
+  <div *ngIf="cargandoTablas" class="text-center py-5">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Cargando…</span>
+    </div>
+    <p class="text-muted mt-2 small">Cargando hojas de datos...</p>
+  </div>
+
+  <!-- ===================== TABLAS ===================== -->
+  <div *ngIf="tablas.length > 0" class="card shadow-sm mb-4">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <span class="fw-bold">
+        <i class="bi bi-table me-1"></i>
+        Tablas con la referencia seleccionada
+        <span class="badge bg-black ms-2">{{ tablas.length }}</span>
+        <span class="badge bg-success ms-1">{{ nSeleccionadas }} seleccionada(s)</span>
+      </span>
+      <button type="button" class="btn btn-sm btn-outline-light" (click)="toggleTodas()">
+        <i class="bi me-1" [ngClass]="todasSeleccionadas ? 'bi-check-square' : 'bi-square'"></i>
+        {{ todasSeleccionadas ? 'Deseleccionar todas' : 'Seleccionar todas' }}
+      </button>
+    </div>
+
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover table-bordered align-middle mb-0">
+          <thead class="table-dark">
+            <tr>
+              <th style="width: 44px;" class="text-center">
+                <i class="bi bi-check2-square"></i>
+              </th>
+              <th style="width: 44px;">#</th>
+              <th><i class="bi bi-file-earmark-spreadsheet me-1"></i>Hoja ID</th>
+              <th><i class="bi bi-key me-1"></i>Clave U</th>
+              <th><i class="bi bi-bullseye me-1"></i>Ref.</th>
+              <th><i class="bi bi-rulers me-1"></i>Unidad</th>
+              <th><i class="bi bi-list-columns-reverse me-1"></i>Columna de lecturas</th>
+              <th class="text-center"><i class="bi bi-list-ol me-1"></i>Filas</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let t of tablas; let i = index"
+                [ngClass]="{ 'table-success': selecciones[i]?.seleccionada }">
+              <td class="text-center">
+                <input type="checkbox"
+                       class="form-check-input"
+                       [checked]="selecciones[i]?.seleccionada === true"
+                       (change)="toggleTabla(i)">
+              </td>
+              <td class="text-muted">{{ i + 1 }}</td>
+              <td>
+                <span class="badge bg-secondary">
+                  <i class="bi bi-hash me-1"></i>{{ t.hojaId }}
+                </span>
+              </td>
+              <td class="small">{{ t.clave_u || '—' }}</td>
+              <td class="text-nowrap fw-semibold">{{ t.ref_value }}</td>
+              <td>{{ t.unit || '—' }}</td>
+              <td>
+                <select class="form-select form-select-sm"
+                        [(ngModel)]="selecciones[i].columnaLecturaKey"
+                        (ngModelChange)="onColumnaChange()"
+                        [disabled]="!selecciones[i]?.seleccionada">
+                  <option *ngFor="let c of t.columns" [value]="c.key">
+                    {{ c.label || c.key }}
+                    <ng-container *ngIf="c.unit"> ({{ c.unit }})</ng-container>
+                  </option>
+                </select>
+              </td>
+              <td class="text-center">
+                <span class="badge"
+                      [ngClass]="hayLongitudesDistintas ? 'bg-warning text-dark' : 'bg-secondary'">
+                  {{ t.rows.length }}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== BOTÓN CALCULAR ===================== -->
+  <div *ngIf="tablas.length > 0" class="d-flex justify-content-end mb-4">
+    <button type="button"
+            class="btn btn-success px-4 shadow-sm"
+            (click)="calcular()"
+            [disabled]="!puedeCalcular">
+      <span *ngIf="calculando" class="spinner-border spinner-border-sm me-2"></span>
+      <i *ngIf="!calculando" class="bi bi-calculator me-1"></i>
+      {{ calculando ? 'Calculando…' : 'Calcular' }}
+    </button>
+  </div>
+
+  <!-- ===================== RESULTADOS ===================== -->
+  <div *ngIf="mostrarResultado && resultado" class="card shadow-sm mb-4">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <span class="fw-bold">
+        <i class="bi bi-graph-up-arrow me-1"></i>
+        Resultado
+        <span class="badge bg-success ms-2">
+          <i class="bi bi-bullseye me-1"></i>Ref: {{ resultado.ref_value }} {{ resultado.unit }}
+        </span>
+      </span>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-sm btn-outline-light" (click)="exportarExcel()">
+          <i class="bi bi-file-earmark-excel me-1"></i>Excel
+        </button>
+        <button type="button"
+                class="btn btn-sm"
+                [ngClass]="guardadoExitoso ? 'btn-success' : 'btn-outline-light'"
+                (click)="guardar()"
+                [disabled]="guardando || guardadoExitoso || !resultado">
+          <span *ngIf="guardando" class="spinner-border spinner-border-sm me-1"></span>
+          <i *ngIf="!guardando && !guardadoExitoso" class="bi bi-floppy me-1"></i>
+          <i *ngIf="guardadoExitoso" class="bi bi-check-circle-fill me-1"></i>
+          {{ guardando ? 'Guardando…' : (guardadoExitoso ? 'Guardado' : 'Guardar') }}
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body">
+
+      <!-- Aviso de longitudes distintas (solo informativo, ya no bloquea) -->
+      <div *ngIf="resultado.mensaje" class="alert alert-warning shadow-sm py-2 px-3 small mb-3">
+        <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ resultado.mensaje }}
+      </div>
+
+      <!-- Resumen -->
+      <div class="row g-3 mb-3">
+        <div class="col-6 col-md-3">
+          <div class="border rounded p-3 text-center bg-light">
+            <div class="small text-muted">
+              <i class="bi bi-table me-1"></i>Tablas
+            </div>
+            <div class="fw-bold fs-5">{{ resultado.nTablas }}</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="border rounded p-3 text-center bg-light">
+            <div class="small text-muted">
+              <i class="bi bi-list-ol me-1"></i>n por columna
+            </div>
+            <div class="fw-bold fs-6">{{ resultado.nPorColumna.join(' / ') }}</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="border rounded p-3 text-center bg-light"
+               [class.border-warning]="resultado.longitudesDistintas">
+            <div class="small text-muted">
+              <i class="bi bi-arrows-expand me-1"></i>n mínimo / máximo
+            </div>
+            <div class="fw-bold fs-5">{{ resultado.nMin }} / {{ resultado.nMax }}</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="border rounded p-3 text-center bg-light">
+            <div class="small text-muted">
+              <i class="bi bi-rulers me-1"></i>Unidad
+            </div>
+            <div class="fw-bold fs-5">{{ resultado.unit || '—' }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Incertidumbres -->
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-md-6">
+          <div class="border rounded p-3 bg-info bg-opacity-10 border-info">
+            <div class="small text-muted">
+              <i class="bi bi-arrow-repeat me-1"></i>Repetibilidad (u<sub>rep</sub>)
+            </div>
+            <div class="fw-bold fs-4">
+              {{ fmt4(resultado.rep?.uncertainty) }}
+            </div>
+            <div class="small text-muted">
+              <i class="bi bi-diagram-3 me-1"></i>
+              Grados de libertad: {{ resultado.rep?.dof != null ? fmt4(resultado.rep.dof) : '—' }}
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-md-6">
+          <div class="border rounded p-3 bg-warning bg-opacity-10 border-warning">
+            <div class="small text-muted">
+              <i class="bi bi-people me-1"></i>Reproducibilidad (u<sub>reprod</sub>)
+            </div>
+            <div class="fw-bold fs-4">
+              {{ fmt4(resultado.reprod?.uncertainty) }}
+            </div>
+            <div class="small text-muted">
+              <i class="bi bi-diagram-3 me-1"></i>
+              Grados de libertad: {{ resultado.reprod?.dof != null ? fmt4(resultado.reprod.dof) : '—' }}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Columnas usadas (no rectangular) -->
+      <h6 class="fw-bold mt-4 mb-2">
+        <i class="bi bi-grid-3x3-gap me-1"></i>Columnas usadas en el cálculo
+      </h6>
+      <div class="table-responsive">
+        <table class="table table-hover table-bordered align-middle mb-0 small">
+          <thead class="table-dark">
+            <tr>
+              <th style="width: 60px;" class="text-center">
+                <i class="bi bi-list-ol"></i> Fila
+              </th>
+              <th *ngFor="let et of resultado.etiquetasColumnas">
+                <i class="bi bi-file-earmark-spreadsheet me-1"></i>{{ et }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let f of filasParaTabla(resultado); let i = index">
+              <td class="text-muted text-center">{{ i + 1 }}</td>
+              <td *ngFor="let col of resultado.columnas">
+                {{ i < col.length ? fmt4(col[i]) : '—' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>

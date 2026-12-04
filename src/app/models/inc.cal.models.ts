@@ -17,21 +17,21 @@ export type DerivaOutput = UncertaintyOutput;
 
 // --- Entradas y Salidas de Repetibilidad ---
 export interface RepetibilidadInput {
-  /** Matriz: filas = operadores, columnas = medidas. */
-  datos: number[][];
-  /** Si true, convierte a % respecto a `referencia`. */
-  porcentaje: boolean;
-  /** Valor de referencia para conversión a %. Obligatorio si `porcentaje=true`. */
-  referencia: number;
+  datos?: number[][];
+  columnas?: number[][];
+  porcentaje?: boolean;
+  referencia?: number;
 }
 export type RepetibilidadOutput = UncertaintyOutput;
 
 // --- Entradas y Salidas de Reproducibilidad ---
 export interface ReproducibilidadInput {
-  datos: number[][];
-  porcentaje: boolean;
-  referencia: number;
+  datos?: number[][];
+  columnas?: number[][];
+  porcentaje?: boolean;
+  referencia?: number;
 }
+
 export type ReproducibilidadOutput = UncertaintyOutput;
 
 // --- Entradas y Salidas de Estabilidad ---

@@ -1,0 +1,136 @@
+<div class="container py-4">
+  <!-- Botones de acción -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <button type="button" class="btn btn-outline-secondary" (click)="volver()">
+      <i class="bi bi-arrow-left"></i> Volver al panel
+    </button>
+
+    <div class="d-flex gap-2">
+      <button type="button" class="btn btn-outline-warning" (click)="editarHoja()" [disabled]="!hoja">
+        <i class="bi bi-pencil-square"></i> Editar Hoja
+      </button>
+      <button type="button" class="btn btn-success" (click)="exportToExcel()" [disabled]="!hoja || tablas.length === 0">
+        <i class="bi bi-file-earmark-excel"></i> Exportar a Excel
+      </button>
+    </div>
+  </div>
+
+  <!-- Spinner de carga -->
+  <div *ngIf="loading" class="text-center my-5">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Cargando...</span>
+    </div>
+    <p class="mt-2">Cargando hoja de datos...</p>
+  </div>
+
+  <!-- Mensaje de error -->
+  <div *ngIf="errorMsg" class="alert alert-danger">
+    {{ errorMsg }}
+  </div>
+
+  <!-- Datos de la hoja -->
+  <ng-container *ngIf="!loading && hoja">
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-dark text-white d-flex justify-content-between">
+        <h5 class="mb-0">Información de la Hoja de Datos</h5>
+        <span class="badge bg-light text-dark">ID: {{ hoja.id }}</span>
+      </div>
+      <div class="card-body">
+        <div class="row">
+          <div class="col-md-6"><strong>Equipment ID:</strong> {{ hoja.equipment_id || 'N/A' }}</div>
+          <div class="col-md-6"><strong>PT:</strong> {{ hoja.pt || 'N/A' }}</div>
+          <div class="col-md-6"><strong>Creado por:</strong> {{ hoja.created_by || 'N/A' }}</div>
+          <div class="col-md-6"><strong>Fecha de creación:</strong> {{ hoja.created_at | date:'dd/MM/yyyy HH:mm' }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tablas -->
+    <div *ngIf="tablas.length > 0; else sinTablas">
+
+      <!-- Encabezado con búsqueda y acciones -->
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h4 class="fw-bold mb-0">
+          Tablas de la Hoja
+          <span class="badge bg-secondary ms-2">{{ filteredTables.length }} / {{ tablas.length }}</span>
+        </h4>
+
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+          <button class="btn btn-outline-success btn-sm" (click)="expandAll()" [disabled]="!hasCollapsed">
+            <i class="bi bi-arrows-expand"></i> Expandir todas
+          </button>
+          <button class="btn btn-outline-warning btn-sm" (click)="collapseAll()" [disabled]="!hasExpanded">
+            <i class="bi bi-arrows-collapse"></i> Colapsar todas
+          </button>
+          <div class="input-group" style="max-width: 360px;">
+            <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <input type="text" class="form-control" placeholder="Buscar tabla..." [(ngModel)]="searchTerm" (ngModelChange)="applyFilter()" />
+            <button *ngIf="searchTerm" class="btn btn-outline-danger" type="button" (click)="clearSearch()">
+              <i class="bi bi-x-lg">x</i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sin resultados de búsqueda -->
+      <div *ngIf="filteredTables.length === 0" class="alert alert-info">
+        No se encontraron tablas que coincidan con "<strong>{{ searchTerm }}</strong>".
+      </div>
+
+      <!-- Listado de tablas -->
+      <div *ngFor="let table of filteredTables; let i = index" class="card mb-4 shadow-sm">
+        <div class="card-header bg-light d-flex justify-content-between align-items-center" role="button" (click)="toggleCollapse(table)" style="cursor: pointer;">
+          <div class="d-flex align-items-center gap-2 flex-grow-1">
+            <i class="bi" [ngClass]="isCollapsed(table) ? 'bi-caret-right-fill' : 'bi-caret-down-fill'"></i>
+            <span class="fw-bold">Tabla #{{ i + 1 }}: {{ table.clave_u || 'Sin clave' }}</span>
+            <span class="badge bg-light text-dark">Equipment: {{ hoja.equipment_id }}</span>
+            <span *ngIf="table.ref_value !== undefined" class="badge bg-black text-white">
+              Ref: {{ table.ref_value }} <ng-container *ngIf="table.unit"> ({{ table.unit }})</ng-container>
+            </span>
+            <span *ngIf="table.unit" class="badge bg-info text-dark">{{ table.unit }}</span>
+          </div>
+          <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-outline-success" (click)="copyTable(table, $event)" title="Copiar tabla para pegar en Excel">
+              <i class="bi bi-clipboard-check"></i> Copiar tabla
+            </button>
+          </div>
+        </div>
+
+        <div class="card-body" *ngIf="!isCollapsed(table)">
+          <div class="row g-2 mb-3">
+            <div class="col-md-6"><strong>Referencia (Ref Value): </strong> {{ table.ref_value ?? 'N/A' }}</div>
+            <div class="col-md-6"><strong>Unidad: </strong> {{ table.unit || 'N/A' }}</div>
+            <div class="col-12"><strong>Comentarios: </strong> {{ table.comments || 'Sin comentarios' }}</div>
+          </div>
+
+          <!-- Tabla de datos -->
+          <div class="table-responsive">
+            <table class="table table-bordered table-striped table-hover align-middle">
+              <thead class="table-secondary">
+                <tr>
+                  <th *ngFor="let col of table.columns">
+                    {{ col.label }} <span *ngIf="col.unit" class="text-muted">({{ col.unit }})</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let row of table.rows">
+                  <td *ngFor="let col of table.columns">
+                    {{ row[col.key] !== undefined && row[col.key] !== null ? row[col.key] : '-' }}
+                  </td>
+                </tr>
+                <tr *ngIf="!table.rows || table.rows.length === 0">
+                  <td [attr.colspan]="table.columns?.length || 1" class="text-center text-muted">Sin registros</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <ng-template #sinTablas>
+      <div class="alert alert-info">No hay tablas en esta hoja de datos.</div>
+    </ng-template>
+  </ng-container>
+</div>

@@ -872,16 +872,54 @@ export class Newcert implements OnInit {
     this.sincronizarJsonTexto();
   }
 
-  eliminarTabla(indexTable: number): void {
-    if (this.resultTables.length > 1) {
-      const eliminada = this.resultTables[indexTable];
-      this.unidadesPorTabla.delete(eliminada.table_id);
-      this.resultTables.splice(indexTable, 1);
-      this.imageStates.splice(indexTable, 1);
-      this.multiItemsPorTabla.splice(indexTable, 1); // ✅ NUEVO
-      this.regenerarTableIds();
-      this.sincronizarJsonTexto();
+  async eliminarTabla(indexTable: number): Promise<void> {
+    if (this.resultTables.length <= 1) {
+      return;
     }
+
+    const tabla = this.resultTables[indexTable];
+    if (!tabla) return;
+
+    // Detectar si la tabla tiene datos capturados
+    const tieneDatos = tabla.rows?.some((fila: any) =>
+      tabla.columns?.some((col: any) => {
+        const val = fila?.[col.key];
+        return val !== null && val !== undefined && val !== '';
+      })
+    );
+
+    const nombreTabla = tabla.title || `Tabla #${indexTable + 1}`;
+
+    const mensaje = tieneDatos
+      ? `La "${nombreTabla}" tiene datos capturados. ¿Deseas eliminarla de todos modos?`
+      : `¿Deseas eliminar la "${nombreTabla}"? Esta acción no se puede deshacer.`;
+
+    const confirmado = await this.alert.confirm(
+      mensaje,
+      'Confirmar eliminación',
+      {
+        type: 'warning',
+        confirmText: 'Sí, eliminar',
+        cancelText: 'Cancelar',
+        dismissible: false,
+      }
+    );
+
+    if (!confirmado) {
+      this.alert.info('Eliminación cancelada.', 'Sin cambios');
+      return;
+    }
+
+    const eliminada = this.resultTables[indexTable];
+    this.unidadesPorTabla.delete(eliminada.table_id);
+    this.resultTables.splice(indexTable, 1);
+    this.imageStates.splice(indexTable, 1);
+    this.multiItemsPorTabla.splice(indexTable, 1); // ✅ NUEVO
+    this.regenerarTableIds();
+    this.sincronizarJsonTexto();
+
+    this.alert.success(`La "${nombreTabla}" fue eliminada.`, 'Tabla eliminada');
+    this.cdr.detectChanges();
   }
 
   async agregarColumna(table: ResultTable): Promise<void> {

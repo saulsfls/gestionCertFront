@@ -223,7 +223,7 @@
 
       <div class="nga-modal-footer">
         @if (isForm()) {
-          @if (showCancelInForm()) {
+          @if (showCancelButton()) {
             <button type="button"
                     class="btn btn-outline-danger nga-btn-cancel"
                     (click)="cancel()">
@@ -233,7 +233,7 @@
           <button type="button"
                   [class]="'btn ' + confirmBtnClass()"
                   (click)="confirm()">
-            {{ submitText() }}
+            {{ confirmButtonText() }}
           </button>
         } @else {
           @if (!isAlertDialog()) {

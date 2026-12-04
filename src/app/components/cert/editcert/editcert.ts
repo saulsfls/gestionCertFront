@@ -603,36 +603,73 @@ export class Editcert implements OnInit {
     this.alert.info(`Tabla #${this.resultTables.length} agregada.`, 'Nueva tabla');
   }
 
-  eliminarTabla(indexTable: number): void {
-    if (this.resultTables.length > 1) {
-      const eliminada = this.resultTables[indexTable];
-      this.unidadesPorTabla.delete(eliminada.table_id);
-
-      this.resultTables.splice(indexTable, 1);
-      this.imageStates.splice(indexTable, 1);
-      this.multiItemsPorTabla.splice(indexTable, 1); // ✅ NUEVO
-
-      // Reindexar selecciones de columnas
-      const nuevasSelecciones = new Set<string>();
-      this.columnasParaLimpiar.forEach(id => {
-        const [tIdx, cIdx] = id.split('-').map(Number);
-        if (tIdx < indexTable) nuevasSelecciones.add(id);
-        else if (tIdx > indexTable) nuevasSelecciones.add(`${tIdx - 1}-${cIdx}`);
-      });
-      this.columnasParaLimpiar = nuevasSelecciones;
-
-      const nuevasSeparaciones = new Set<string>();
-      this.columnasParaSeparar.forEach(id => {
-        const [tIdx, cIdx] = id.split('-').map(Number);
-        if (tIdx < indexTable) nuevasSeparaciones.add(id);
-        else if (tIdx > indexTable) nuevasSeparaciones.add(`${tIdx - 1}-${cIdx}`);
-      });
-      this.columnasParaSeparar = nuevasSeparaciones;
-
-      this.regenerarTableIds();
-      this.sincronizarJsonTexto();
-      this.alert.warning(`Tabla #${indexTable + 1} eliminada.`, 'Tabla eliminada');
+  async eliminarTabla(indexTable: number): Promise<void> {
+    if (this.resultTables.length <= 1) {
+      return;
     }
+
+    const tabla = this.resultTables[indexTable];
+    if (!tabla) return;
+
+    // Detectar si la tabla tiene datos capturados
+    const tieneDatos = tabla.rows?.some((fila: any) =>
+      tabla.columns?.some((col: any) => {
+        const val = fila?.[col.key];
+        return val !== null && val !== undefined && val !== '';
+      })
+    );
+
+    const nombreTabla = tabla.title || `Tabla #${indexTable + 1}`;
+
+    const mensaje = tieneDatos
+      ? `La "${nombreTabla}" tiene datos capturados. ¿Deseas eliminarla de todos modos?`
+      : `¿Deseas eliminar la "${nombreTabla}"? Esta acción no se puede deshacer.`;
+
+    const confirmado = await this.alert.confirm(
+      mensaje,
+      'Confirmar eliminación',
+      {
+        type: 'warning',
+        confirmText: 'Sí, eliminar',
+        cancelText: 'Cancelar',
+        dismissible: false,
+      }
+    );
+
+    if (!confirmado) {
+      this.alert.info('Eliminación cancelada.', 'Sin cambios');
+      return;
+    }
+
+    // ── Eliminación (lógica original) ──
+    const eliminada = this.resultTables[indexTable];
+    this.unidadesPorTabla.delete(eliminada.table_id);
+
+    this.resultTables.splice(indexTable, 1);
+    this.imageStates.splice(indexTable, 1);
+    this.multiItemsPorTabla.splice(indexTable, 1); // ✅ NUEVO
+
+    // Reindexar selecciones de columnas
+    const nuevasSelecciones = new Set<string>();
+    this.columnasParaLimpiar.forEach(id => {
+      const [tIdx, cIdx] = id.split('-').map(Number);
+      if (tIdx < indexTable) nuevasSelecciones.add(id);
+      else if (tIdx > indexTable) nuevasSelecciones.add(`${tIdx - 1}-${cIdx}`);
+    });
+    this.columnasParaLimpiar = nuevasSelecciones;
+
+    const nuevasSeparaciones = new Set<string>();
+    this.columnasParaSeparar.forEach(id => {
+      const [tIdx, cIdx] = id.split('-').map(Number);
+      if (tIdx < indexTable) nuevasSeparaciones.add(id);
+      else if (tIdx > indexTable) nuevasSeparaciones.add(`${tIdx - 1}-${cIdx}`);
+    });
+    this.columnasParaSeparar = nuevasSeparaciones;
+
+    this.regenerarTableIds();
+    this.sincronizarJsonTexto();
+    this.alert.warning(`Tabla #${indexTable + 1} eliminada.`, 'Tabla eliminada');
+    this.cdr.detectChanges();
   }
 
   // ========== GESTIÓN DE COLUMNAS ==========

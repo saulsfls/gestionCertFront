@@ -1,0 +1,24 @@
+/* Efecto hover con degradado en la tabla principal */
+.tabla-admin-hojas .tr-hover-effect {
+  transition: all 0.3s ease;
+}
+
+.tabla-admin-hojas .tr-hover-effect:hover {
+  /* Degradado sutil de izquierda a derecha */
+  background: linear-gradient(90deg, rgba(13, 110, 253, 0.08) 0%, rgba(13, 110, 253, 0.01) 100%) !important;
+  transform: scale(1.002);
+  box-shadow: inset 0 0 10px rgba(13, 110, 253, 0.1);
+}
+
+/* Animación suave para el colapso de tablas */
+.collapse {
+  transition: all 0.3s ease-in-out;
+}
+
+/* Estilo para las tarjetas de info (equipo, PT, etc.) */
+.card.border-start {
+  transition: transform 0.2s;
+}
+.card.border-start:hover {
+  transform: translateY(-2px);
+}
