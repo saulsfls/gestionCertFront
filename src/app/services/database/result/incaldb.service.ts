@@ -22,6 +22,10 @@ export interface CrearCalUncertaintyInput {
   obsolete?: boolean;
 }
 
+export interface CrearCalUncertaintyConHojasInput extends CrearCalUncertaintyInput {
+  data_sheet_ids: number[];
+}
+
 export interface CalUncertainty {
   id: number;
   u_id: number;
@@ -77,6 +81,49 @@ export class IncaldbService {
       const res = await firstValueFrom(
         this.http.post<ApiResponse<CalUncertainty>>(
           `${this.baseCalUnc}/nuevo`,
+          body
+        )
+      );
+      this.ultimaIncertidumbre.set(res.data);
+      return res.data;
+    } catch (err) {
+      this.ultimoError.set(this.toMensaje(err));
+      throw err;
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  async crearCalUncertaintyConHojas(
+    input: CrearCalUncertaintyConHojasInput
+  ): Promise<CalUncertainty> {
+    this.guardando.set(true);
+    this.ultimoError.set(null);
+
+    const data_sheet_ids = Array.from(
+      new Set(
+        (input.data_sheet_ids ?? [])
+          .map((id) => Number(id))
+          .filter((id) => Number.isFinite(id) && id > 0)
+      )
+    ).sort((a, b) => a - b);
+
+    const body = {
+      u_id: input.u_id,
+      equipment_id: input.equipment_id,
+      pt: input.pt,
+      uncertainty: input.uncertainty,
+      dof: input.dof,
+      dof_inf: input.dof_inf ? 1 : 0,
+      obsolete: input.obsolete ? 1 : 0,
+      data_sheet_ids,
+      created_by: this.currentActor(),
+    };
+
+    try {
+      const res = await firstValueFrom(
+        this.http.post<ApiResponse<CalUncertainty>>(
+          `${this.baseCalUnc}/con-hojas`,
           body
         )
       );

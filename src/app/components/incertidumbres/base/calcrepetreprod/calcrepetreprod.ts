@@ -11,7 +11,11 @@ import { AlertService } from '../../../../services/core/alert.service';
 import { HojadatosService } from '../../../../services/database/home/hojadatos.service';
 import { EquipmentService } from '../../../../services/database/external/equipment.service';
 import { IncCalService } from '../../../../services/calc/inc.cal.service';
-import { IncaldbService } from '../../../../services/database/result/incaldb.service';
+import {
+  CalUncertainty,
+  IncaldbService,
+} from '../../../../services/database/result/incaldb.service';
+import { CalDataSheet } from '../../../../services/database/result/cal.data.sheet.model';
 import { IncertidumbreService } from '../../../../services/database/home/incertidumbre.service';
 import { DataSheet, DataSheetCreate } from '../../../../models/hojadatos.models';
 import { UncertaintyOutput } from '../../../../models/inc.cal.models';
@@ -43,6 +47,7 @@ interface TablaCmc {
   columns: Array<{ key: string; label: string; unit?: string }>;
   rows: Array<Record<string, string | number | null>>;
   createdAt?: string | null;
+  fechaHoja?: string;
 }
 
 interface SeleccionTabla {
@@ -65,6 +70,11 @@ interface ResultadoCalculo {
   mensaje?: string;
 }
 
+interface EquipoOpcion {
+  id: string;
+  nombre: string;
+  label: string;
+}
 @Component({
   selector: 'app-calcrepetreprod',
   standalone: true,
@@ -82,7 +92,7 @@ export class Calcrepetreprod implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
 
   // ── Filtros ──
-  equipmentIds: string[] = [];
+  equipmentIds: EquipoOpcion[] = [];
   selectedEquipmentId = '';
   ptsDisponibles: string[] = [];
   selectedPt = '';
@@ -125,16 +135,38 @@ export class Calcrepetreprod implements OnInit {
 
     this.equipmentService.getPatronesCruzados().subscribe({
       next: (patrones) => {
-        const ids = new Set<string>();
+        const mapaEquipos = new Map<string, EquipoOpcion>();
+
         for (const p of patrones ?? []) {
-          const id = String(p?.id ?? '').trim();
-          if (!id) continue;
-          for (const part of id.split('+').map((s) => s.trim())) {
-            if (part) ids.add(part);
-          }
+          const rawId = String(p?.id ?? '').trim();
+          if (!rawId) continue;
+
+          const nombreCrudo = String(
+            (p as any)?.nombre ??
+              (p as any)?.name ??
+              (p as any)?.descripcion ??
+              (p as any)?.equipo ??
+              ''
+          ).trim();
+
+          const partesId = rawId.split('+').map((s) => s.trim()).filter(Boolean);
+          const partesNombre = nombreCrudo
+            ? nombreCrudo.split('+').map((s) => s.trim())
+            : [];
+
+          partesId.forEach((id, idx) => {
+            const nombre = partesNombre[idx] || nombreCrudo || '';
+            const label = nombre ? `${id} — ${nombre}` : id;
+            const actual = mapaEquipos.get(id);
+
+            if (!actual || (!actual.nombre && nombre)) {
+              mapaEquipos.set(id, { id, nombre, label });
+            }
+          });
         }
-        this.equipmentIds = Array.from(ids).sort((a, b) =>
-          a.localeCompare(b, 'es')
+
+        this.equipmentIds = Array.from(mapaEquipos.values()).sort((a, b) =>
+          a.id.localeCompare(b.id, 'es')
         );
         this.cargandoEquipos = false;
         this.cdr.detectChanges();
@@ -196,6 +228,12 @@ export class Calcrepetreprod implements OnInit {
           const tablas: TablaCmc[] = [];
 
           for (const h of hojas ?? []) {
+            const rawFecha =
+              (h as any)?.created_at ??
+              (h as any)?.createdAt ??
+              (h as any)?.fecha ??
+              null;
+
             const data = this.hojasService.parseData<any>(h);
             const rawTables = data?.['Data Table'];
             if (!Array.isArray(rawTables)) continue;
@@ -226,7 +264,8 @@ export class Calcrepetreprod implements OnInit {
                   unit: c.unit ? String(c.unit) : '',
                 })),
                 rows: Array.isArray(t?.rows) ? t.rows : [],
-                createdAt: (h as any)?.created_at ?? null,
+                createdAt: rawFecha ? String(rawFecha) : null,
+                fechaHoja: this.formatearFechaHoja(rawFecha),
               });
             });
           }
@@ -245,6 +284,17 @@ export class Calcrepetreprod implements OnInit {
           this.alert.error('No se pudieron cargar las hojas del PT.', 'Error');
         },
       });
+  }
+
+  formatearFechaHoja(valor: unknown): string {
+    if (!valor) return '—';
+    const d = new Date(String(valor));
+    if (Number.isNaN(d.getTime())) return String(valor);
+    return d.toLocaleDateString('es-MX', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
   }
 
   onReferenciaChange(): void {
@@ -370,18 +420,59 @@ export class Calcrepetreprod implements OnInit {
       .filter(({ sel }) => sel?.seleccionada);
 
     if (seleccionadas.length < 2) {
-      this.alert.warning('Selecciona al menos 2 tablas.', 'Datos insuficientes');
+      this.alert.warning(
+        'Selecciona al menos 2 tablas para calcular repetibilidad y reproducibilidad.',
+        'Mala configuración del cálculo'
+      );
       return;
     }
 
-    const [valStr, unit] = this.selectedRefKey.split('|');
+    const [valStr, unit] = (this.selectedRefKey || '').split('|');
     const refValue = Number(valStr);
-    if (!Number.isFinite(refValue) || refValue === 0) {
-      this.alert.error('La referencia no es válida (no puede ser 0).', 'Error');
+    if (!this.selectedRefKey || !Number.isFinite(refValue) || refValue === 0) {
+      this.alert.error(
+        'La referencia seleccionada no es válida o es cero.',
+        'Mala configuración del cálculo'
+      );
       return;
     }
 
-    // Si hay longitudes distintas, preguntar antes de continuar
+    const columnas: { etiqueta: string; lecturas: number[] }[] = [];
+    for (const { t, sel } of seleccionadas) {
+      const colKey = sel?.columnaLecturaKey;
+      if (!colKey) {
+        this.alert.error(
+          `La tabla de la hoja #${t.hojaId} no tiene columna de lectura seleccionada.`,
+          'Mala configuración del cálculo'
+        );
+        return;
+      }
+
+      const lecturas = this.extraerLecturas(t, colKey).filter((v) =>
+        Number.isFinite(v)
+      );
+      if (lecturas.length < 2) {
+        this.alert.error(
+          `La columna "${colKey}" en la hoja #${t.hojaId} tiene texto en las filas.`,
+          'Mala configuración del cálculo'
+        );
+        return;
+      }
+
+      columnas.push({
+        etiqueta: `Hoja #${t.hojaId} · ${t.clave_u || 'tabla ' + (t.tablaIndex + 1)}`,
+        lecturas,
+      });
+    }
+
+    if (columnas.length < 2) {
+      this.alert.error(
+        'Se requieren al menos 2 columnas válidas con datos numéricos.',
+        'Mala configuración del cálculo'
+      );
+      return;
+    }
+
     if (this.hayLongitudesDistintas) {
       const rango = this.rangoLongitudes;
       const confirmado = await this.alert.confirm(
@@ -401,26 +492,7 @@ export class Calcrepetreprod implements OnInit {
     this.cdr.detectChanges();
 
     try {
-      const columnas: { etiqueta: string; lecturas: number[] }[] = [];
-      for (const { t, sel } of seleccionadas) {
-        const colKey = sel.columnaLecturaKey;
-        if (!colKey) continue;
-        const lecturas = this.extraerLecturas(t, colKey);
-        if (lecturas.length === 0) continue;
-        columnas.push({
-          etiqueta: `Hoja #${t.hojaId} · ${t.clave_u || 'tabla ' + (t.tablaIndex + 1)}`,
-          lecturas,
-        });
-      }
-
-      if (columnas.length < 2) {
-        this.alert.warning('Se necesitan al menos 2 columnas con datos.', 'Datos insuficientes');
-        return;
-      }
-
-      const columnasNumericas = columnas.map((c) =>
-        c.lecturas.filter((v) => Number.isFinite(v))
-      );
+      const columnasNumericas = columnas.map((c) => c.lecturas);
 
       const rep = this.incCal.calcularRepetibilidad({
         columnas: columnasNumericas,
@@ -461,7 +533,10 @@ export class Calcrepetreprod implements OnInit {
         'Listo'
       );
     } catch (e: any) {
-      this.alert.error(e?.message || 'Error en el cálculo.', 'Error');
+      this.alert.error(
+        `Mala configuración del cálculo: ${e?.message || 'error en el cálculo.'}`,
+        'Mala configuración del cálculo'
+      );
     } finally {
       this.calculando = false;
       this.cdr.detectChanges();
@@ -481,14 +556,17 @@ export class Calcrepetreprod implements OnInit {
 
     try {
       // 1) Resolver u_id del catálogo (U5 = repetibilidad, U6 = reproducibilidad)
-      const repCatalog    = await this.obtenerIncertidumbrePorClave('U5');
-      const reprodCatalog = await this.obtenerIncertidumbrePorClave('U6');
+      const repCatalog    = await this.obtenerIncertidumbrePorClave(this.CLAVE_REPETIBILIDAD);
+      const reprodCatalog = await this.obtenerIncertidumbrePorClave(this.CLAVE_REPRODUCIBILIDAD);
 
-      // 2) Recolectar las hojas que aportaron columnas al cálculo
+      // 2) Recolectar las hojas únicas que aportaron columnas al cálculo
       const hojasUsadas = new Set<number>();
       this.tablas.forEach((t, i) => {
-        if (this.selecciones[i]?.seleccionada) {
-          hojasUsadas.add(t.hojaId);
+        if (this.selecciones[i]?.seleccionada && t.hojaId != null) {
+          const hojaId = Number(t.hojaId);
+          if (Number.isFinite(hojaId) && hojaId > 0) {
+            hojasUsadas.add(hojaId);
+          }
         }
       });
 
@@ -496,8 +574,39 @@ export class Calcrepetreprod implements OnInit {
         throw new Error('No hay hojas seleccionadas para vincular el resultado.');
       }
 
-      // 3) Crear las filas en cal_uncertainty (una por incertidumbre)
-      const repCU = await this.incaldb.crearCalUncertainty({
+      // 3) Validar primero en cal_data_sheet (y cal_uncertainty) si ya existe el mismo conjunto
+      const [calculosExistentes, vinculosExistentes] = await Promise.all([
+        this.incaldb.listarCalUncertainty(),
+        this.incaldb.listar(),
+      ]);
+
+      const repDuplicado = this.existeCalculoConMismoConjunto(
+        repCatalog.id,
+        hojasUsadas,
+        calculosExistentes ?? [],
+        vinculosExistentes ?? []
+      );
+
+      const reprodDuplicado = this.existeCalculoConMismoConjunto(
+        reprodCatalog.id,
+        hojasUsadas,
+        calculosExistentes ?? [],
+        vinculosExistentes ?? []
+      );
+
+      if (repDuplicado || reprodDuplicado) {
+        const calcExistente = repDuplicado ?? reprodDuplicado;
+        this.alert.info(
+          `El cálculo ya está guardado (ID #${calcExistente?.id}) para este mismo conjunto de hojas.`,
+          'Cálculo ya guardado'
+        );
+        return;
+      }
+
+      const dataSheetIds = Array.from(hojasUsadas).sort((a, b) => a - b);
+
+      // 4) Guardar en cal_uncertainty junto con sus referencias en cal_data_sheet
+      const repCU = await this.incaldb.crearCalUncertaintyConHojas({
         u_id: repCatalog.id,
         equipment_id: this.selectedEquipmentId,
         pt: this.selectedPt,
@@ -505,64 +614,107 @@ export class Calcrepetreprod implements OnInit {
         dof: this.resultado.rep!.dof,
         dof_inf: false,
         obsolete: false,
+        data_sheet_ids: dataSheetIds,
       });
 
-      const reprodCU = await this.incaldb.crearCalUncertainty({
-        u_id: reprodCatalog.id,
-        equipment_id: this.selectedEquipmentId,
-        pt: this.selectedPt,
-        uncertainty: this.resultado.reprod!.uncertainty,
-        dof: this.resultado.reprod!.dof,
-        dof_inf: false,
-        obsolete: false,
-      });
-
-      // 4) Vincular cada incertidumbre a cada hoja usada
-      // ── Guardar U5 (Repetibilidad) ──
-      for (const hojaId of hojasUsadas) {
-        await this.incaldb.guardarResultado(
-          repCU.id,
-          hojaId,
-          repCatalog.id,
-          'repetibilidad' as any,
-          this.resultado.rep!
-        );
-      }
-
-      // ── Guardar U6 (Reproducibilidad) ──
-      for (const hojaId of hojasUsadas) {
-        await this.incaldb.guardarResultado(
-          reprodCU.id,
-          hojaId,
-          reprodCatalog.id,
-          'reproducibilidad' as any,
-          this.resultado.reprod!
-        );
+      let reprodCU: CalUncertainty;
+      try {
+        reprodCU = await this.incaldb.crearCalUncertaintyConHojas({
+          u_id: reprodCatalog.id,
+          equipment_id: this.selectedEquipmentId,
+          pt: this.selectedPt,
+          uncertainty: this.resultado.reprod!.uncertainty,
+          dof: this.resultado.reprod!.dof,
+          dof_inf: false,
+          obsolete: false,
+          data_sheet_ids: dataSheetIds,
+        });
+      } catch (errReprod) {
+        await this.incaldb.eliminarCalUncertainty(repCU.id).catch(() => null);
+        throw errReprod;
       }
 
       this.guardadoExitoso = true;
 
       this.alert.success(
-        `Resultado guardado: ${hojasUsadas.size} vínculo(s) por incertidumbre. ` +
+        `Resultado guardado: ${dataSheetIds.length} vínculo(s) por incertidumbre. ` +
           `u_rep=${this.resultado.rep!.uncertainty.toExponential(3)}, ` +
           `u_reprod=${this.resultado.reprod!.uncertainty.toExponential(3)}.`,
         'Guardado'
       );
 
       console.log('[calcrepetreprod] Guardado OK', {
-        hojas: Array.from(hojasUsadas),
+        hojas: dataSheetIds,
         cal_uncertainty: [repCU, reprodCU],
       });
     } catch (e: any) {
+      if (e?.status === 409 || e?.error?.code === 'DUPLICATE_CALC_SET') {
+        this.alert.info(
+          'El cálculo ya está guardado para este mismo conjunto de hojas.',
+          'Cálculo ya guardado'
+        );
+        return;
+      }
+
       console.error('[calcrepetreprod] Error al guardar', e);
-      this.alert.error(
-        e?.message || 'No se pudo guardar el resultado.',
-        'Error al guardar'
-      );
+      const detalleBackend =
+        e?.error?.message ||
+        e?.error?.error ||
+        this.incaldb.ultimoError() ||
+        e?.message ||
+        'No se pudo guardar el resultado.';
+      this.alert.error(detalleBackend, 'Error al guardar');
     } finally {
       this.guardando = false;
       this.cdr.detectChanges();
     }
+  }
+
+  /**
+   * Revisa en cal_data_sheet qué hojas están vinculadas a cada cálculo del u_id
+   * y verifica si existe un cálculo con exactamente el mismo conjunto de data_sheet_id.
+   */
+  private existeCalculoConMismoConjunto(
+    uId: number,
+    hojasObjetivo: Set<number>,
+    calculos: CalUncertainty[],
+    vinculos: CalDataSheet[]
+  ): CalUncertainty | null {
+    const objetivoOrdenado = Array.from(hojasObjetivo)
+      .map((id) => Number(id))
+      .filter((id) => Number.isFinite(id) && id > 0)
+      .sort((a, b) => a - b);
+
+    if (objetivoOrdenado.length === 0) return null;
+
+    const hojasPorCalc = new Map<number, Set<number>>();
+    for (const v of vinculos) {
+      const calcId = Number(v.calc_id);
+      const hojaId = Number(v.data_sheet_id);
+      if (!Number.isFinite(calcId) || !Number.isFinite(hojaId)) continue;
+      if (v.u_id != null && Number(v.u_id) !== Number(uId)) continue;
+
+      const setHojas = hojasPorCalc.get(calcId) ?? new Set<number>();
+      setHojas.add(hojaId);
+      hojasPorCalc.set(calcId, setHojas);
+    }
+
+    const candidatos = calculos.filter((c) => Number(c.u_id) === Number(uId));
+    for (const calc of candidatos) {
+      const calcId = Number(calc.id);
+      const conjuntoExistente = Array.from(hojasPorCalc.get(calcId) ?? []).sort(
+        (a, b) => a - b
+      );
+
+      if (
+        conjuntoExistente.length === objetivoOrdenado.length &&
+        conjuntoExistente.every((val, idx) => val === objetivoOrdenado[idx])
+      ) {
+        return calc;
+      }
+    }
+
+    return null;
   }
 
   /** Resuelve una incertidumbre del catálogo por clave. */

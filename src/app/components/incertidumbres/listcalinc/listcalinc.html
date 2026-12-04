@@ -161,7 +161,7 @@
                   >
                     <span class="fw-bold">
                       <i class="bi bi-file-earmark-check me-1"></i>
-                      Resumen del cálculo #{{ fila.calc_id }} — u_id {{ fila.u_id }}
+                      Resumen del cálculo con ID: {{ fila.calc_id }}
                     </span>
                     <span class="badge bg-black">
                       Hojas: {{ fila.data_sheet_ids.length > 0 ? fila.data_sheet_ids.join(', ') : 'Sin hoja' }}
@@ -222,7 +222,7 @@
                         <div *ngIf="!hojasColapsadas[fila.key]" class="card-body p-0">
                           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 border-bottom bg-body-tertiary">
                             <span class="small text-muted">
-                              Incertidumbre ID: <strong class="text-dark">#{{ fila.u_id }}</strong>
+                              Incertidumbre ID: <strong class="text-dark">{{ fila.u_id }}</strong>
                               <span
                                 class="badge ms-2"
                                 [ngClass]="fila.esObsoleta ? 'bg-danger' : 'bg-success'"
