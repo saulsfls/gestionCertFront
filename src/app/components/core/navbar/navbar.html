@@ -116,14 +116,25 @@
             </a>
             <ul class="dropdown-menu" [class.show]="dropdowns.toma_datos">
               <li>
-                <a class="dropdown-item" routerLink="/hoja-datos-admin" routerLinkActive="active" (click)="isCollapsed = true">
-                   <i class="bi bi-sliders me-2"></i>Administracion de hojas de datos
+                <a class="dropdown-item" routerLink="/toma-datos-exp" routerLinkActive="active" (click)="isCollapsed = true">
+                  <i class="bi bi-speedometer2 me-2"></i>Toma de datos de Repetibilidad y Reproducibilidad
+                </a>
+              </li>
+              <li>
+                <a class="dropdown-item" routerLink="/toma-datos-exp" routerLinkActive="active" (click)="isCollapsed = true">
+                  <i class="bi bi-file-earmark-arrow-up me-2"></i>Toma de datos del certificado de calibracion
                 </a>
               </li>
               <li><hr class="dropdown-divider"></li>
               <li>
-                <a class="dropdown-item" routerLink="/toma-datos-exp" routerLinkActive="active" (click)="isCollapsed = true">
-                  <i class="bi bi-speedometer2 me-2"></i>Toma de datos de Repetibilidad y Reproducibilidad
+                <a class="dropdown-item" routerLink="/inc-admin" routerLinkActive="active" (click)="isCollapsed = true">
+                   <i class="bi bi-gear me-2"></i>Configuracion de incertidumbres
+                </a>
+              </li>
+              <li><hr class="dropdown-divider"></li>
+              <li>
+                <a class="dropdown-item" routerLink="/hoja-datos-admin" routerLinkActive="active" (click)="isCollapsed = true">
+                   <i class="bi bi-sliders me-2"></i>Administracion de hojas de datos
                 </a>
               </li>
             </ul>
