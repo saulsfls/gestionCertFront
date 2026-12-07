@@ -29,7 +29,7 @@ interface DataTableColumn {
 type DataTableRow = Record<string, string | number | null>;
 
 interface DataTable {
-  clave_u: string;
+  clave_u: any;
   unit: string;
   ref_value: number;
   ref_value_mode: 'existing' | 'new';
@@ -59,7 +59,7 @@ interface RefValueOpcion {
   unit: string;
 }
 
-const CLAVE_U_FIJA = 'U5, U6';
+
 
 @Component({
   selector: 'app-toma-datos',
@@ -280,7 +280,7 @@ private aplicarRefValuePorDefecto(): void {
   agregarTabla(): void {
     const col = this.crearColumnaVacia(1, '');
     const nueva: DataTable = {
-      clave_u: CLAVE_U_FIJA,
+      clave_u: ['U5','U6'],
       unit: '',
       ref_value: 0,
       ref_value_mode: 'existing',
@@ -800,7 +800,7 @@ private aplicarRefValuePorDefecto(): void {
   private buildDataSheet(): Record<string, any> {
     return {
       'Data Table': this.tablas.map((t) => ({
-        clave_u: CLAVE_U_FIJA,
+        clave_u: ['U5','U6'],
         unit: (t.unit || '').trim(),
         ref_value: Number(t.ref_value) || 0,
         comments: (t.comments || '').trim(),

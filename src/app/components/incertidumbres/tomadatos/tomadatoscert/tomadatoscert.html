@@ -1,1 +1,494 @@
-<p>tomadatoscert works!</p>
+<div class="container-xxl py-3">
+
+  <!-- ===================== FILTROS ===================== -->
+  <div class="card shadow-sm mb-3">
+    <div class="card-body py-2">
+      <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-3">
+          <label class="form-label fw-bold small text-secondary mb-0">Equipo</label>
+          <select class="form-select form-select-sm"
+                  [(ngModel)]="selectedEquipmentId"
+                  (ngModelChange)="onEquipmentChange()">
+            <option value="">— Seleccione un equipo —</option>
+            <option *ngFor="let id of equipmentIds" [value]="id">{{ id }}</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label fw-bold small text-secondary mb-0">Título</label>
+          <select class="form-select form-select-sm"
+                  [(ngModel)]="selectedTitle"
+                  (ngModelChange)="onTitleChange()"
+                  [disabled]="!selectedEquipmentId || availableTitles.length === 0">
+            <option value="">— Todos los títulos —</option>
+            <option *ngFor="let t of availableTitles" [value]="t">
+              {{ t === 'Other' ? 'Otros (no reconocidos)' : t }}
+            </option>
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label fw-bold small text-secondary mb-0">Mensurando</label>
+          <select class="form-select form-select-sm"
+                  [(ngModel)]="selectedParameter"
+                  (ngModelChange)="onParameterChange()"
+                  [disabled]="!selectedTitle || availableParameters.length === 0">
+            <option value="">— Todos los mensurandos —</option>
+            <option *ngFor="let p of availableParameters" [value]="p">
+              {{ p === 'Other' ? 'Otros (no reconocidos)' : p }}
+            </option>
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <button type="button"
+                  class="btn btn-sm btn-outline-secondary w-100"
+                  (click)="resetFiltros()"
+                  [disabled]="!selectedTitle && !selectedParameter">
+            <i class="bi bi-arrow-counterclockwise me-1"></i>
+            Limpiar filtros
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== ETIQUETA SELECCIÓN ===================== -->
+  <div *ngIf="etiquetaMensurando"
+       class="alert alert-light border py-2 mb-3 small d-flex align-items-center gap-2">
+    <i class="bi bi-check2-circle text-success"></i>
+    <span><strong>Selección actual:</strong> {{ etiquetaMensurando }}</span>
+    <span class="badge bg-primary ms-auto">
+      {{ filteredTablas.length }} tabla{{ filteredTablas.length === 1 ? '' : 's' }}
+    </span>
+  </div>
+
+  <!-- ===================== ESTADOS ===================== -->
+  <div *ngIf="cargando" class="text-center my-5">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Cargando...</span>
+    </div>
+    <p class="mt-2">Cargando tablas...</p>
+  </div>
+
+  <div *ngIf="certificadosEnProceso" class="alert alert-warning d-flex align-items-center">
+    <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+    <span>Cargando certificados asociados…</span>
+  </div>
+
+  <div *ngIf="!cargando && selectedEquipmentId && filteredTablas.length === 0"
+       class="alert alert-info d-flex align-items-center">
+    <i class="bi bi-info-circle me-2"></i>
+    No hay tablas que coincidan con los filtros seleccionados.
+  </div>
+
+  <div *ngIf="!cargando && !selectedEquipmentId" class="text-center text-muted py-5">
+    <i class="bi bi-inbox display-4 d-block mb-2"></i>
+    <p class="mb-0">Selecciona un equipo para comenzar.</p>
+  </div>
+
+  <!-- ===================== BOTÓN CONFIGURAR ===================== -->
+  <div *ngIf="!cargando && filteredTablas.length > 0"
+       class="d-flex justify-content-end mb-3">
+    <button type="button"
+            class="btn"
+            [class.btn-danger]="mostrarPanelConfig"
+            [class.btn-success]="!mostrarPanelConfig"
+            (click)="mostrarPanelConfig ? cerrarPanelConfig() : abrirPanelConfig()">
+      <i class="bi bi-gear-fill me-1"></i>
+      {{ mostrarPanelConfig ? 'Cerrar configuración' : 'Configurar hojas de datos' }}
+    </button>
+  </div>
+
+  <!-- ===================== PANEL CONFIGURACIÓN ===================== -->
+  <div *ngIf="mostrarPanelConfig" class="card shadow-sm mb-3 border-success">
+
+    <div class="card-header bg-outline-secondary text-black d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+      <h6 class="mb-0 d-flex align-items-center flex-wrap gap-2">
+        <i class="bi bi-sliders"></i>
+        <span>Configuración de hojas de datos</span>
+        <span class="badge bg-light text-dark">
+          {{ hojas.length }} hoja{{ hojas.length === 1 ? '' : 's' }}
+        </span>
+        <span *ngIf="panelColapsado" class="badge bg-warning text-dark">
+          Hoja activa: #{{ hojaActivaId }}
+        </span>
+      </h6>
+
+      <button type="button" class="btn btn-sm btn-light"
+              (click)="togglePanelConfig()"
+              [title]="panelColapsado ? 'Mostrar configuración' : 'Ocultar configuración'">
+        <i class="bi me-1"
+           [ngClass]="panelColapsado ? 'bi-chevron-down' : 'bi-chevron-up'"></i>
+        {{ panelColapsado ? 'Mostrar' : 'Ocultar' }}
+      </button>
+    </div>
+
+    <div *ngIf="!panelColapsado" class="card-body">
+
+      <!-- Pestañas de hojas -->
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-3 p-2 bg-light rounded border">
+        <span class="fw-bold small text-secondary me-1 text-nowrap">
+          <i class="bi bi-diagram-3 me-1"></i>
+          Hojas creadas:
+        </span>
+
+        <div class="btn-group btn-group-sm overflow-auto flex-nowrap" style="max-width:100%;">
+          <button *ngFor="let h of hojas"
+                  type="button"
+                  class="btn d-flex align-items-center gap-1 text-nowrap"
+                  [ngClass]="h.id === hojaActivaId ? 'btn-success' : 'btn-outline-success'"
+                  (click)="seleccionarHoja(h.id)">
+            <span>Hoja #{{ h.id }}</span>
+            <i *ngIf="h.guardadaId" class="bi bi-check-circle-fill" title="Guardada"></i>
+            <i *ngIf="!h.guardadaId" class="bi bi-pencil-square" title="Pendiente"></i>
+          </button>
+        </div>
+
+        <button *ngIf="hojas.length > 1"
+                type="button"
+                class="btn btn-sm btn-outline-danger d-flex align-items-center gap-1 text-nowrap"
+                (click)="eliminarHoja(hojaActivaId, $event)">
+          <i class="bi bi-trash"></i>
+          <span class="d-none d-lg-inline">Eliminar #{{ hojaActivaId }}</span>
+        </button>
+
+        <button type="button"
+                class="btn btn-sm btn-primary ms-auto d-flex align-items-center gap-1 text-nowrap"
+                (click)="nuevoHoja()">
+          <i class="bi bi-plus-lg"></i>
+          <span class="d-none d-sm-inline">Nueva hoja</span>
+        </button>
+      </div>
+
+      <!-- Fila de configuración general -->
+      <div class="row g-3 mb-3 align-items-end">
+        <div class="col-md-6">
+          <label class="form-label fw-bold small text-secondary d-block mb-1">
+            ¿Las tablas tienen rangos?
+          </label>
+          <div class="form-check form-switch d-flex align-items-center mb-0" style="min-height:31px;">
+            <input class="form-check-input"
+                   type="checkbox"
+                   role="switch"
+                   [id]="'chk-rangos-' + hojaActivaId"
+                   [checked]="hojaActiva?.todasTienenRangos !== false"
+                   (change)="onToggleTodasTienenRangos($event)">
+            <label class="form-check-label ms-2 small" [for]="'chk-rangos-' + hojaActivaId">
+              {{ hojaActiva?.todasTienenRangos !== false ? 'Sí (por rango)' : 'No (tabla completa)' }}
+            </label>
+          </div>
+          <small class="text-muted d-block mt-1">
+            <i class="bi bi-info-circle me-1"></i>
+            Aplica a <em>todas</em> las tablas de la hoja #{{ hojaActivaId }}
+          </small>
+        </div>
+
+        <div class="col-md-6 d-flex justify-content-end gap-2 flex-wrap">
+          <span class="badge align-self-center"
+                [ngClass]="hayAlMenosDosCertificados ? 'bg-success' : 'bg-danger'">
+            <i class="bi bi-file-earmark-medical me-1"></i>
+            {{ certificadosSeleccionadosCount }} certificado{{ certificadosSeleccionadosCount === 1 ? '' : 's' }}
+          </span>
+          <span *ngIf="ptUnicoSeleccionado as pt"
+                class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle align-self-center">
+            <i class="bi bi-gear me-1"></i>PT: {{ pt }}
+          </span>
+          <span *ngIf="!ptUnicoSeleccionado && hayTablasSeleccionadas"
+                class="badge bg-warning text-dark align-self-center">
+            <i class="bi bi-exclamation-triangle me-1"></i>PT no unificado
+          </span>
+        </div>
+      </div>
+
+      <!-- Aviso si no hay 2 certificados -->
+      <div *ngIf="!hayAlMenosDosCertificados"
+           class="alert alert-danger d-flex align-items-center py-2 mb-3">
+        <i class="bi bi-exclamation-octagon-fill me-2 fs-5"></i>
+        <div class="small">
+          <strong>Se necesitan al menos 2 certificados distintos</strong> para generar la hoja de datos.
+          Actualmente hay <strong>{{ certificadosSeleccionadosCount }}</strong>.
+        </div>
+      </div>
+
+      <!-- Tabla de configuración -->
+      <div class="table-responsive" style="max-height:600px; overflow-y:auto;">
+        <table class="table table-sm table-bordered align-middle mb-0">
+          <thead class="table-light" style="position:sticky; top:0; z-index:2;">
+            <tr>
+              <th style="width:40px;">✔</th>
+              <th>#</th>
+              <th>CC</th>
+              <th style="min-width:180px;">Rango</th>
+              <th style="min-width:280px;">Columnas</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let tabla of filteredTablas; let i = index"
+                [ngClass]="{ 'table-success': seleccionHoja[i]?.seleccionada === true }">
+
+              <td class="text-center">
+                <input type="checkbox" class="form-check-input"
+                       [checked]="seleccionHoja[i]?.seleccionada === true"
+                       (change)="toggleTablaConfig(i)">
+              </td>
+
+              <td>{{ i + 1 }}</td>
+
+              <td>
+                <span class="badge bg-secondary">{{ tabla.cc_id || 'N/A' }}</span>
+              </td>
+
+              <!-- Rango -->
+              <td>
+                <ng-container *ngIf="seleccionHoja[i]?.seleccionada === true; else noSelRango">
+                  <ng-container *ngIf="tablaTieneRangos(i); else sinRangos">
+                    <div class="d-flex flex-column gap-1">
+                      <label class="small text-secondary mb-0">Columna de rango</label>
+                      <select class="form-select form-select-sm"
+                              [(ngModel)]="seleccionHoja[i].columnaRangoKey"
+                              (ngModelChange)="onConfigChange()">
+                        <option *ngFor="let col of tabla.columns" [value]="col.key">
+                          {{ formatColumnLabel(col) }}
+                        </option>
+                      </select>
+                      <label class="small text-secondary mb-0 mt-1">Valor de rango</label>
+                      <select class="form-select form-select-sm"
+                              [ngModel]="getRangoSeleccionado(i)"
+                              (ngModelChange)="onFilaRangoChange(i, $event)">
+                        <option *ngFor="let opt of getIntervalosUnicos(i)" [value]="opt.valor">
+                          {{ opt.valor }}
+                        </option>
+                      </select>
+                    </div>
+                  </ng-container>
+                  <ng-template #sinRangos>
+                    <div class="text-muted small fst-italic py-2">
+                      <i class="bi bi-table me-1"></i>
+                      Tabla completa ({{ tabla.rows.length }} fila{{ tabla.rows.length === 1 ? '' : 's' }})
+                    </div>
+                  </ng-template>
+                </ng-container>
+                <ng-template #noSelRango>
+                  <div class="text-muted small fst-italic">—</div>
+                </ng-template>
+              </td>
+
+              <!-- Columnas -->
+              <td>
+                <ng-container *ngIf="seleccionHoja[i]?.seleccionada === true; else noSeleccionada">
+                  <div class="d-flex flex-column gap-2">
+
+                    <!-- Valor de referencia -->
+                    <div class="input-group input-group-sm">
+                      <span class="input-group-text" style="min-width:110px; font-size:0.75rem;">
+                        Valor de Ref.
+                      </span>
+                      <select class="form-select form-select-sm"
+                              [(ngModel)]="seleccionHoja[i].columnaReferenciaKey"
+                              (ngModelChange)="onConfigChange()">
+                        <option *ngFor="let col of tabla.columns" [value]="col.key">
+                          {{ formatColumnLabel(col) }}
+                        </option>
+                      </select>
+                    </div>
+
+                    <!-- Error -->
+                    <div class="input-group input-group-sm">
+                      <span class="input-group-text" style="min-width:110px; font-size:0.75rem;">
+                        Error (Sesgo)
+                      </span>
+                      <select class="form-select form-select-sm"
+                              [(ngModel)]="seleccionHoja[i].columnaErrorKey"
+                              (ngModelChange)="onConfigChange()">
+                        <option *ngFor="let col of tabla.columns" [value]="col.key">
+                          {{ formatColumnLabel(col) }}
+                        </option>
+                      </select>
+                    </div>
+
+                    <!-- Incertidumbre -->
+                    <div class="input-group input-group-sm">
+                      <span class="input-group-text" style="min-width:110px; font-size:0.75rem;">
+                        Incertidumbre
+                      </span>
+                      <select class="form-select form-select-sm"
+                              [(ngModel)]="seleccionHoja[i].columnaIncertidumbreKey"
+                              (ngModelChange)="onConfigChange()">
+                        <option *ngFor="let col of tabla.columns" [value]="col.key">
+                          {{ formatColumnLabel(col) }}
+                        </option>
+                      </select>
+                    </div>
+
+                  </div>
+                </ng-container>
+
+                <ng-template #noSeleccionada>
+                  <div class="text-muted small fst-italic py-2 px-2 bg-light rounded text-center border">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Marca la casilla ✔ para configurar.
+                  </div>
+                </ng-template>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Preview JSON -->
+      <details class="mt-3" (toggle)="actualizarPreviewJson()">
+        <summary class="fw-bold small text-secondary" style="cursor:pointer;">
+          <i class="bi bi-braces me-1"></i>
+          Ver preview del JSON ({{ tablasSeleccionadasCount }} tabla{{ tablasSeleccionadasCount === 1 ? '' : 's' }})
+        </summary>
+        <pre class="bg-dark text-light p-3 rounded small mt-2"
+            style="max-height:400px; overflow:auto;">{{ previewJson }}</pre>
+      </details>
+
+      <!-- Botones de acción -->
+      <div class="d-flex justify-content-end gap-2 mt-3 flex-wrap">
+        <button type="button"
+                class="btn btn-outline-secondary"
+                (click)="copiarJson()"
+                [disabled]="!hayTablasSeleccionadas || !hayAlMenosDosCertificados">
+          <i class="bi me-1"
+             [ngClass]="jsonCopiado ? 'bi-check-lg' : 'bi-clipboard'"></i>
+          {{ jsonCopiado ? '¡Copiado!' : 'Copiar JSON' }}
+        </button>
+
+        <button type="button"
+                class="btn btn-success"
+                [disabled]="!puedeGuardar"
+                (click)="guardarTodasLasHojas()">
+          <span *ngIf="guardandoHoja" class="spinner-border spinner-border-sm me-2"></span>
+          <i class="bi bi-save me-1" *ngIf="!guardandoHoja"></i>
+          Guardar Todas las Hojas
+          <span class="badge bg-light text-dark ms-1">{{ hojas.length }}</span>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ===================== TABLAS (solo las seleccionadas) ===================== -->
+  <div *ngIf="!cargando && filteredTablas.length > 0 && mostrarPanelConfig">
+
+    <h4 class="fw-bold mb-3">
+      <i class="bi bi-table text-primary me-2"></i>
+      Tablas configuradas
+      <small class="text-muted fs-6">
+        ({{ tablasSeleccionadasCount }} seleccionada{{ tablasSeleccionadasCount === 1 ? '' : 's' }})
+      </small>
+    </h4>
+
+    <!-- Leyenda -->
+    <div class="alert alert-light border py-2 mb-3 d-flex flex-wrap align-items-center gap-3">
+      <span class="text-muted small">
+        <i class="bi bi-palette me-1"></i>
+        Celdas marcadas:
+      </span>
+      <span class="badge badge-intervalo">Rango</span>
+      <span class="badge badge-referencia">Valor de referencia</span>
+      <span class="badge badge-error">Sesgo (Error)</span>
+      <span class="badge badge-incertidumbre">Incertidumbre</span>
+    </div>
+
+    <ng-container *ngFor="let table of filteredTablas; let i = index">
+      <div *ngIf="seleccionHoja[i]?.seleccionada === true" class="mb-4">
+
+        <!-- Certificado colapsable -->
+        <ng-container *ngIf="selectedTitle && getCertificado(table) as certificado">
+          <details class="card shadow-sm mb-3 border-dark">
+            <summary class="card-header bg-dark text-white d-flex justify-content-between align-items-center"
+                     style="cursor:pointer; list-style:none;">
+              <h6 class="mb-0">
+                <i class="bi bi-file-earmark-text me-2"></i>
+                Información del Certificado
+              </h6>
+              <span class="badge bg-light text-dark">
+                CC: {{ certificado.cc || table.cc_id || 'N/A' }}
+              </span>
+            </summary>
+            <div class="card-body py-2">
+              <dl class="row row-cols-xl-4 row-cols-md-2 row-cols-1 g-2 mb-0 small">
+                <div class="col"><dt class="mb-0 text-secondary">ID</dt><dd class="mb-0">{{ certificado.id }}</dd></div>
+                <div class="col"><dt class="mb-0 text-secondary">Equipment ID</dt><dd class="mb-0">{{ certificado.equipment_id }}</dd></div>
+                <div class="col"><dt class="mb-0 text-secondary">Folio/CC</dt><dd class="mb-0">{{ certificado.cc || 'N/A' }}</dd></div>
+                <div class="col"><dt class="mb-0 text-secondary">Intervalo</dt><dd class="mb-0">{{ certificado.calibration_interval || 'N/A' }}</dd></div>
+                <div class="col"><dt class="mb-0 text-secondary">Fecha Cal.</dt><dd class="mb-0">{{ formatearFecha(certificado.date_cal) }}</dd></div>
+                <div class="col"><dt class="mb-0 text-secondary">Fecha Cert.</dt><dd class="mb-0">{{ formatearFecha(certificado.date_cc) }}</dd></div>
+                <div class="col"><dt class="mb-0 text-secondary">Entidad</dt><dd class="mb-0">{{ certificado.entity || 'N/A' }}</dd></div>
+                <div class="col-12"><dt class="mb-0 text-secondary">Comentarios</dt><dd class="mb-0">{{ certificado.comments || 'Sin comentarios' }}</dd></div>
+              </dl>
+            </div>
+          </details>
+        </ng-container>
+
+        <div class="card shadow-sm">
+          <div class="card-header bg-outline-secondary text-black d-flex justify-content-between align-items-center py-2">
+            <span class="fw-bold">
+              <i class="bi bi-file-earmark-spreadsheet text-primary me-2"></i>
+              Tabla #{{ i + 1 }}: {{ table.title || 'Sin título' }}
+            </span>
+            <div class="d-flex gap-1 flex-wrap">
+              <span class="badge bg-light text-dark">
+                Equipment ID: {{ table.equipment_id || selectedEquipmentId }}
+              </span>
+              <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                Rango: {{ getRangoSeleccionado(i) }}
+              </span>
+            </div>
+          </div>
+
+          <div class="card-body">
+
+            <div class="small text-muted mb-2 d-flex flex-wrap gap-2 align-items-center">
+              <span><strong>Parámetro:</strong> {{ table.parameter || 'N/A' }}</span>
+              <span>·</span>
+              <span><strong>Folio:</strong> {{ table.cc_id || 'N/A' }}</span>
+              <span>·</span>
+              <span><strong>PT:</strong> {{ table.pt || 'N/A' }}</span>
+              <span>·</span>
+              <span><strong>ID Tabla:</strong> {{ table.table_id || 'N/A' }}</span>
+              <span>·</span>
+              <span><strong>Unidad:</strong> {{ table.unit || 'N/A' }}</span>
+            </div>
+
+            <div class="table-responsive">
+              <table class="table table-bordered table-striped table-hover tabla-resultados">
+                <thead class="table-secondary">
+                  <tr>
+                    <th *ngFor="let col of table.columns">
+                      {{ col.label || col.key }}
+                      <span *ngIf="col.unit && col.unit !== 'N/A'" class="text-muted">({{ col.unit }})</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let row of table.rows; let r = index">
+                    <td *ngFor="let col of table.columns"
+                        [ngClass]="getCellClasses(i, r, col.key)">
+                      {{ row[col.key] !== undefined && row[col.key] !== null && row[col.key] !== '' ? row[col.key] : '-' }}
+                    </td>
+                  </tr>
+                  <tr *ngIf="table.rows.length === 0">
+                    <td [attr.colspan]="table.columns.length" class="text-center text-muted">
+                      Sin registros
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="mt-3 pt-2 border-top small">
+              <i class="bi bi-chat text-secondary me-1"></i>
+              <strong class="text-secondary">Comentarios: </strong>
+              <span class="text-muted">{{ table.comments || 'Sin comentarios' }}</span>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+    </ng-container>
+  </div>
+
+</div>

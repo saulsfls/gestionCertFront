@@ -25,6 +25,7 @@ import { Calcrepetreprod } from './components/incertidumbres/base/calcrepetrepro
 import { Viewhojadatos } from './components/incertidumbres/viewhojadatos/viewhojadatos';
 import { Listcalinc } from './components/incertidumbres/listcalinc/listcalinc';
 import { Tomadatoscert } from './components/incertidumbres/tomadatos/tomadatoscert/tomadatoscert';
+import { Calbaseinc } from './components/incertidumbres/base/calbaseinc/calbaseinc';
 //import { Repetyreprod } from './components/incertidumbres/base/repetyreprod/repetyreprod';
 
 export const routes: Routes = [
@@ -67,6 +68,7 @@ export const routes: Routes = [
       //Rutas del calculo de incertidumbre
       { path: 'list-cal-inc', component: Listcalinc, title: 'Calculos realizados, de las incertidumbres'},
       { path: 'cal-repet-reprod', component: Calcrepetreprod, title: 'Calculo de de repetibilidad y reproducibilidad'},
+      { path: 'cal-inc-cert', component: Calbaseinc, title: 'Calculo de las incertidumbres del Certificado'}
     ]
   },
   // Fallback

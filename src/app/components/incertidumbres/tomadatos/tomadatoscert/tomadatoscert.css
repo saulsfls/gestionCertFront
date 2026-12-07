@@ -1,0 +1,58 @@
+/* Sombreado de celdas usadas */
+.cell-fila-usada {
+  background-color: rgba(13, 110, 253, 0.05);
+}
+
+.cell-referencia {
+  background-color: rgba(255, 193, 7, 0.25) !important;
+  font-weight: 600;
+}
+
+.cell-error {
+  background-color: rgba(220, 53, 69, 0.18) !important;
+  font-weight: 600;
+}
+
+.cell-incertidumbre {
+  background-color: rgba(25, 135, 84, 0.18) !important;
+  font-weight: 600;
+}
+
+.cell-rango {
+  background-color: rgba(13, 202, 240, 0.20) !important;
+  font-weight: 600;
+}
+
+.cell-no-usada {
+  opacity: 0.45;
+  background-color: #f8f9fa;
+}
+
+/* Badges de leyenda */
+.badge-intervalo {
+  background-color: rgba(13, 202, 240, 0.20);
+  color: #055160;
+  border: 1px solid rgba(13, 202, 240, 0.6);
+}
+
+.badge-referencia {
+  background-color: rgba(255, 193, 7, 0.25);
+  color: #664d03;
+  border: 1px solid rgba(255, 193, 7, 0.6);
+}
+
+.badge-error {
+  background-color: rgba(220, 53, 69, 0.18);
+  color: #842029;
+  border: 1px solid rgba(220, 53, 69, 0.6);
+}
+
+.badge-incertidumbre {
+  background-color: rgba(25, 135, 84, 0.18);
+  color: #0f5132;
+  border: 1px solid rgba(25, 135, 84, 0.6);
+}
+
+.tabla-resultados td {
+  transition: background-color 0.15s ease;
+}
