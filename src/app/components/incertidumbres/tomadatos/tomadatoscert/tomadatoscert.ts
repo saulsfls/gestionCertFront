@@ -14,7 +14,6 @@ import { CatalogoService } from '../../../../services/database/home/catalogo.ser
 import { HojadatosService } from '../../../../services/database/home/hojadatos.service';
 import { DataSheet, DataSheetCreate } from '../../../../models/hojadatos.models';
 
-
 // Tipos
 
 interface ConfigTablaHoja {
@@ -23,7 +22,7 @@ interface ConfigTablaHoja {
   columnaErrorKey: string;
   columnaIncertidumbreKey: string;
   columnaRangoKey: string;
-  filaRangoSeleccionada: number; // índice de fila para tomar el rango
+  filaRangoSeleccionada: number;
 }
 
 interface ConfigHoja {
@@ -44,6 +43,7 @@ interface DataTableRow {
   columns: { key: string; label: string; unit: string }[];
   rows: Record<string, any>[];
   ref_value: string;
+  calibration_interval: number;
 }
 
 interface DataTablePayload {
@@ -124,8 +124,6 @@ export class Tomadatoscert implements OnInit {
   get hojaActiva(): ConfigHoja | undefined {
     return this.hojas.find(h => h.id === this.hojaActivaId);
   }
-
-
 
   get seleccionHoja(): Record<number, ConfigTablaHoja> {
     return this.hojaActiva?.selecciones ?? this._seleccionVacia;
@@ -473,6 +471,38 @@ export class Tomadatoscert implements OnInit {
     };
   }
 
+  /**
+   * Obtiene el intervalo de calibración del certificado.
+   * Única fuente válida: `certificates.calibration_interval`.
+   * Lanza Error y muestra alerta si no existe o es inválido.
+   */
+  private obtenerIntervaloCalibracion(cert: any): number {
+    if (!cert) {
+      const msg =
+        'No hay certificado asociado a la tabla. No se puede obtener el intervalo de calibración.';
+      this.alert.error(msg, 'Error al obtener el intervalo de calibración');
+      throw new Error(msg);
+    }
+
+    const raw = cert.calibration_interval;
+    const n = Number(raw);
+
+    if (
+      raw === null ||
+      raw === undefined ||
+      raw === '' ||
+      !Number.isFinite(n) ||
+      n <= 0
+    ) {
+      const cc = cert.cc ?? '(sin CC)';
+      const msg = `El certificado ${cc} no tiene un "calibration_interval" válido (valor: ${raw}).`;
+      this.alert.error(msg, 'Error al obtener el intervalo de calibración');
+      throw new Error(msg);
+    }
+
+    return n;
+  }
+
   private crearSeleccionTabla(tabla: ResultTable): ConfigTablaHoja {
     const colRef = this.detectarColumnaReferencia(tabla);
     const colError = this.detectarColumnaError(tabla);
@@ -485,7 +515,7 @@ export class Tomadatoscert implements OnInit {
       columnaErrorKey: colError?.key ?? tabla.columns[0]?.key ?? '',
       columnaIncertidumbreKey: colInc?.key ?? tabla.columns[0]?.key ?? '',
       columnaRangoKey: colRango?.key ?? '',
-      filaRangoSeleccionada: 0
+      filaRangoSeleccionada: 0,
     };
   }
 
@@ -690,7 +720,6 @@ export class Tomadatoscert implements OnInit {
   ): { min: number | null; max: number | null; unidad: string } {
     const filas = this.obtenerFilasUsadas(tabla, sel);
 
-    // ✅ unidad de la tabla
     const unidad = this.obtenerUnidadPorTabla(tabla, cert);
 
     let min = Infinity;
@@ -717,16 +746,13 @@ export class Tomadatoscert implements OnInit {
     return Number(match[0]);
   }
 
-
   private obtenerUnidadPorTabla(tabla: ResultTable, cert?: any): string {
-    // 1. Unidad propia de la tabla
     const unitTabla = (tabla as any)?.unit;
     if (unitTabla !== null && unitTabla !== undefined) {
       const s = String(unitTabla).trim();
       if (s && !this.esUnidadPlaceholder(s)) return s;
     }
 
-    // 2. Fallback: unidad del certificado
     if (cert) {
       const candidatos = [
         cert.unit,
@@ -776,6 +802,7 @@ export class Tomadatoscert implements OnInit {
   private construirDataTablePayload(): DataTablePayload {
     const hoja = this.hojaActiva;
     const dataTable: DataTableRow[] = [];
+
     if (!hoja) return { 'Data Table': [] };
 
     this.filteredTablas.forEach((tabla, idx) => {
@@ -786,8 +813,10 @@ export class Tomadatoscert implements OnInit {
       const colError = tabla.columns.find(c => c.key === sel.columnaErrorKey);
       const colInc   = tabla.columns.find(c => c.key === sel.columnaIncertidumbreKey);
 
-      // ✅ unidad de la TABLA, no de las columnas
       const unidadTabla = this.obtenerUnidadPorTabla(tabla, cert);
+
+      // ✅ intervalo SOLO desde el certificado (lanza error si no existe)
+      const intervalo = this.obtenerIntervaloCalibracion(cert);
 
       const certificadoId =
         cert?.cc || cert?.certificate_id || tabla.cc_id || '';
@@ -820,6 +849,7 @@ export class Tomadatoscert implements OnInit {
         date_cal: dateCal,
         range: rangoStr,
         ref_value: refValue,
+        calibration_interval: intervalo,
         columns,
         rows
       });
@@ -872,7 +902,6 @@ export class Tomadatoscert implements OnInit {
       this.previewJson = '{}';
     }
   }
-  // Copiar JSON
 
   copiarJson(): void {
     if (!this.hayTablasSeleccionadas) {
@@ -894,7 +923,19 @@ export class Tomadatoscert implements OnInit {
       return;
     }
 
-    // ✅ recalcular preview antes de copiar
+    // Verificar que todas las tablas seleccionadas tengan certificado con calibration_interval válido
+    for (let idx = 0; idx < this.filteredTablas.length; idx++) {
+      const sel = this.seleccionHoja[idx];
+      if (!sel?.seleccionada) continue;
+      const tabla = this.filteredTablas[idx];
+      const cert = this.getCertificado(tabla);
+      try {
+        this.obtenerIntervaloCalibracion(cert);
+      } catch {
+        return; // obtenerIntervaloCalibracion ya mostró alert.error
+      }
+    }
+
     this.actualizarPreviewJson();
 
     const texto = this.previewJson;
@@ -948,11 +989,10 @@ export class Tomadatoscert implements OnInit {
       return;
     }
 
-    // ✅ Confirmar con el servicio de alertas
     const confirmado = await this.confirmarGuardadoTodasLasHojas();
     if (!confirmado) return;
 
-    // ✅ Validar cada hoja antes de guardar
+    // Validar cada hoja antes de guardar
     const invalidas: { id: number; motivo: string }[] = [];
     for (const hoja of this.hojas) {
       const motivo = this.validarHoja(hoja);
@@ -970,7 +1010,6 @@ export class Tomadatoscert implements OnInit {
       return;
     }
 
-    // ✅ Guardar todas las hojas
     this.guardandoHoja = true;
     this.refresh();
 
@@ -1011,7 +1050,6 @@ export class Tomadatoscert implements OnInit {
     this.guardandoHoja = false;
     this.refresh();
 
-    // ✅ Resumen
     if (fallidas.length === 0) {
       this.alert.success(
         `Se guardaron correctamente ${exitosas.length} hoja${exitosas.length === 1 ? '' : 's'} de datos.`,
@@ -1033,33 +1071,33 @@ export class Tomadatoscert implements OnInit {
     }
   }
 
-    private async confirmarGuardadoTodasLasHojas(): Promise<boolean> {
-      const total = this.hojas.length;
-      if (total === 0) return false;
+  private async confirmarGuardadoTodasLasHojas(): Promise<boolean> {
+    const total = this.hojas.length;
+    if (total === 0) return false;
 
-      const hojaActiva = this.hojaActiva;
-      const detalle = this.hojas
-        .map(h => {
-          const seleccionadas = Object.values(h.selecciones).filter(s => s.seleccionada).length;
-          const estado = h.guardadaId ? `ya guardada (ID ${h.guardadaId})` : 'pendiente';
-          const activa = h.id === hojaActiva?.id ? ' ← activa' : '';
-          return `• Hoja #${h.id}: ${seleccionadas} tabla(s), ${estado}${activa}`;
-        })
-        .join('\n');
+    const hojaActiva = this.hojaActiva;
+    const detalle = this.hojas
+      .map(h => {
+        const seleccionadas = Object.values(h.selecciones).filter(s => s.seleccionada).length;
+        const estado = h.guardadaId ? `ya guardada (ID ${h.guardadaId})` : 'pendiente';
+        const activa = h.id === hojaActiva?.id ? ' ← activa' : '';
+        return `• Hoja #${h.id}: ${seleccionadas} tabla(s), ${estado}${activa}`;
+      })
+      .join('\n');
 
-      try {
-        return await this.alert.confirm(
-          `Se van a guardar ${total} hoja${total === 1 ? '' : 's'} de datos:\n\n` +
-          `${detalle}\n\n` +
-          `Las hojas ya guardadas se volverán a crear con un nuevo ID.\n\n` +
-          `¿Deseas continuar?`,
-          'Confirmar guardado de hojas'
-        );
-      } catch (e) {
-        console.error('[Tomadatoscert] Error al mostrar la confirmación:', e);
-        return false;
-      }
+    try {
+      return await this.alert.confirm(
+        `Se van a guardar ${total} hoja${total === 1 ? '' : 's'} de datos:\n\n` +
+        `${detalle}\n\n` +
+        `Las hojas ya guardadas se volverán a crear con un nuevo ID.\n\n` +
+        `¿Deseas continuar?`,
+        'Confirmar guardado de hojas'
+      );
+    } catch (e) {
+      console.error('[Tomadatoscert] Error al mostrar la confirmación:', e);
+      return false;
     }
+  }
 
   private validarHoja(hoja: ConfigHoja): string | null {
     // Tablas seleccionadas
@@ -1152,6 +1190,22 @@ export class Tomadatoscert implements OnInit {
         : `PT inconsistentes (${Array.from(pts).join(', ')})`;
     }
 
+    // calibration_interval obligatorio desde el certificado
+    const faltantesIntervalo: number[] = [];
+    this.filteredTablas.forEach((tabla, idx) => {
+      const sel = hoja.selecciones[idx];
+      if (!sel?.seleccionada) return;
+      const cert = this.getCertificado(tabla);
+      const raw = cert?.calibration_interval;
+      const n = Number(raw);
+      if (raw == null || raw === '' || !Number.isFinite(n) || n <= 0) {
+        faltantesIntervalo.push(idx + 1);
+      }
+    });
+    if (faltantesIntervalo.length) {
+      return `certificado sin calibration_interval en tabla(s) #${faltantesIntervalo.join(', #')}`;
+    }
+
     return null; // hoja válida
   }
 
@@ -1169,6 +1223,9 @@ export class Tomadatoscert implements OnInit {
 
       const unidadTabla = this.obtenerUnidadPorTabla(tabla, cert);
 
+      // ✅ intervalo SOLO desde el certificado
+      const intervalo = this.obtenerIntervaloCalibracion(cert);
+
       const certificadoId =
         cert?.cc || cert?.certificate_id || tabla.cc_id || '';
       const tableId = tabla.table_id || '';
@@ -1183,8 +1240,8 @@ export class Tomadatoscert implements OnInit {
         : null;
 
       const columns = [
-        { key: 'error',         label: 'Error',         unit: unidadTabla },
-        { key: 'incertidumbre', label: 'Incertidumbre', unit: unidadTabla }
+        { key: 'error',         label: 'Error',         unit: '%' },
+        { key: 'incertidumbre', label: 'Incertidumbre', unit: '%' }
       ];
 
       const rows = filasUsadas.map(row => ({
@@ -1200,6 +1257,7 @@ export class Tomadatoscert implements OnInit {
         date_cal: dateCal,
         range: rangoStr,
         ref_value: refValue,
+        calibration_interval: intervalo,
         columns,
         rows
       });

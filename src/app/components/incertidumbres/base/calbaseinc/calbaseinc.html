@@ -1,1 +1,286 @@
-<p>calbaseinc works!</p>
+<div class="container-fluid py-4">
+
+  <!-- ===================== FILTROS ===================== -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="row g-3 align-items-end">
+
+        <div class="col-12 col-md-3">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-cpu me-1"></i>Equipo
+          </label>
+          <select
+              id="selectEquipo"
+              class="form-select form-select-sm"
+              [(ngModel)]="selectedEquipmentId"
+              (change)="onEquipmentChange()"
+              [disabled]="cargandoEquipos"
+            >
+              <option value="">-- Selecciona un equipo --</option>
+              <option *ngFor="let eq of equipmentIds" [value]="eq.id">
+                {{ eq.label }}
+              </option>
+            </select>
+        </div>
+
+        <div class="col-12 col-md-3">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-journal-code me-1"></i>Procedimiento técnico (PT)
+          </label>
+          <select class="form-select form-select-sm"
+                  [(ngModel)]="selectedPt"
+                  (ngModelChange)="onPtChange()"
+                  [disabled]="!selectedEquipmentId || ptsDisponibles.length === 0 || cargandoPts">
+            <option value="">
+              {{ !selectedEquipmentId
+                  ? '— Primero selecciona un equipo —'
+                  : (ptsDisponibles.length === 0
+                      ? '— Este equipo no tiene PTs —'
+                      : '— Seleccione un PT —') }}
+            </option>
+            <option *ngFor="let pt of ptsDisponibles" [value]="pt">{{ pt }}</option>
+          </select>
+        </div>
+
+        <div class="col-12 col-md-4">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-file-earmark-spreadsheet me-1"></i>Hoja de datos
+            <span class="badge bg-success-subtle text-success-emphasis ms-1"
+                  *ngIf="hojasDisponibles.length">
+              {{ hojasDisponibles.length }}
+            </span>
+          </label>
+          <select class="form-select form-select-sm"
+                  [(ngModel)]="selectedHojaId"
+                  (ngModelChange)="onHojaChange()"
+                  [disabled]="!selectedPt || hojasDisponibles.length === 0 || cargandoHojas">
+            <option [ngValue]="null">
+              {{ !selectedPt
+                  ? '— Primero selecciona un PT —'
+                  : (hojasDisponibles.length === 0
+                      ? '— Sin hojas —'
+                      : '— Seleccione una hoja —') }}
+            </option>
+            <option *ngFor="let h of hojasDisponibles" [ngValue]="h.hojaId">
+              #{{ h.hojaId }} — {{ h.fechaHoja }} — {{ h.creadoPor }}
+              — Claves: {{ h.clavesPresentes.join(', ') || '—' }}
+            </option>
+          </select>
+        </div>
+
+        <div class="col-12 col-md-2">
+          <button type="button"
+                  class="btn btn-sm btn-outline-secondary w-100"
+                  (click)="selectedHojaId = null; onHojaChange()"
+                  [disabled]="selectedHojaId == null">
+            <i class="bi bi-eraser me-1"></i>Limpiar
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <div *ngIf="!cargandoHojas && !selectedEquipmentId" class="text-center text-muted py-5">
+    <i class="bi bi-inbox display-4 d-block mb-2"></i>
+    <p class="mb-0">Selecciona un equipo para comenzar.</p>
+  </div>
+
+  <!-- ===================== LOADER ===================== -->
+  <div *ngIf="cargandoHojas" class="text-center py-5">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Cargando…</span>
+    </div>
+    <p class="text-muted mt-2 small">Cargando hojas de datos...</p>
+  </div>
+
+  <!-- ===================== DETALLE HOJA ===================== -->
+  <div *ngIf="hojaSeleccionada" class="card shadow-sm mb-4">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <span class="fw-bold">
+        <i class="bi bi-file-earmark-spreadsheet me-1"></i>
+        Hoja #{{ hojaSeleccionada.hojaId }}
+        <span class="badge bg-info ms-2">
+          <i class="bi bi-calendar3 me-1"></i>{{ hojaSeleccionada.fechaHoja }}
+        </span>
+        <span class="badge bg-secondary ms-1">
+          <i class="bi bi-person me-1"></i>{{ hojaSeleccionada.creadoPor }}
+        </span>
+        <span class="badge bg-black ms-1">
+          {{ hojaSeleccionada.tablas.length }} tabla(s)
+        </span>
+      </span>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover table-bordered align-middle mb-0">
+          <thead class="table-dark">
+            <tr>
+              <th style="width: 44px;">#</th>
+              <th><i class="bi bi-key me-1"></i>Claves U</th>
+              <th><i class="bi bi-award me-1"></i>Certificado</th>
+              <th><i class="bi bi-calendar3 me-1"></i>Fecha cal.</th>
+              <th><i class="bi bi-bullseye me-1"></i>Ref.</th>
+              <th><i class="bi bi-rulers me-1"></i>Unidad</th>
+              <th><i class="bi bi-list-columns-reverse me-1"></i>Columnas</th>
+              <th class="text-center"><i class="bi bi-list-ol me-1"></i>Filas</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let t of hojaSeleccionada.tablas; let i = index">
+              <td class="text-muted">{{ i + 1 }}</td>
+              <td>
+                <span class="badge bg-primary-subtle text-primary-emphasis me-1"
+                      *ngFor="let k of t.clave_u">{{ k }}</span>
+              </td>
+              <td class="small">{{ t.certificate_id || '—' }}</td>
+              <td class="small text-nowrap">{{ formatearFechaHoja(t.date_cal) }}</td>
+              <td class="text-nowrap small">{{ t.ref_value || '—' }}</td>
+              <td>{{ t.unit || '—' }}</td>
+              <td class="small">
+                <span *ngFor="let c of t.columns; let last = last">
+                  {{ c.label || c.key }}<span *ngIf="!last">, </span>
+                </span>
+              </td>
+              <td class="text-center">
+                <span class="badge bg-secondary">{{ t.rows.length }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== BOTÓN CALCULAR ===================== -->
+  <div *ngIf="hojaSeleccionada" class="d-flex justify-content-end mb-4">
+    <button type="button"
+            class="btn btn-success px-4 shadow-sm"
+            (click)="calcular()"
+            [disabled]="!puedeCalcular">
+      <span *ngIf="calculando" class="spinner-border spinner-border-sm me-2"></span>
+      <i *ngIf="!calculando" class="bi bi-calculator me-1"></i>
+      {{ calculando ? 'Calculando…' : 'Calcular incertidumbres' }}
+    </button>
+  </div>
+
+  <!-- ===================== RESULTADOS ===================== -->
+  <div *ngIf="mostrarResultado && resultado" class="card shadow-sm mb-4">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <span class="fw-bold">
+        <i class="bi bi-graph-up-arrow me-1"></i>
+        Resultado
+        <span class="badge bg-info ms-2">
+          {{ totalDisponibles }}/{{ totalCalculos }} componentes
+        </span>
+      </span>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-sm btn-outline-success"
+                (click)="exportarExcel()"
+                [disabled]="!resultado">
+          <i class="bi bi-file-earmark-excel me-1"></i>Guardar Excel
+        </button>
+        <button type="button"
+                class="btn btn-sm"
+                [ngClass]="guardadoExitoso ? 'btn-outline-success' : 'btn-success'"
+                (click)="guardar()"
+                [disabled]="!puedeGuardar">
+          <span *ngIf="guardando" class="spinner-border spinner-border-sm me-1"></span>
+          <i *ngIf="!guardando && !guardadoExitoso" class="bi bi-floppy me-1"></i>
+          <i *ngIf="guardadoExitoso" class="bi bi-check-circle-fill me-1"></i>
+          {{ guardando ? 'Guardando…' : (guardadoExitoso ? 'Guardado' : 'Guardar') }}
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body">
+
+      <!-- ===== Tabla de incertidumbres U1–U4 ===== -->
+      <h6 class="fw-bold mb-2">
+        <i class="bi bi-puzzle me-1"></i>Incertidumbres calculadas
+      </h6>
+      <div class="table-responsive mb-4">
+        <table class="table table-hover table-bordered align-middle mb-0 small">
+          <thead class="table-dark">
+            <tr>
+              <th style="width: 70px;">Clave</th>
+              <th>Componente</th>
+              <th>Descripción</th>
+              <th class="text-end">u (incertidumbre)</th>
+              <th class="text-end">gl (dof)</th>
+              <th class="text-center">Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let c of calculos"
+                [ngClass]="c.disponible ? '' : 'table-secondary'">
+              <td>
+                <span class="badge bg-dark">{{ c.clave }}</span>
+              </td>
+              <td class="fw-semibold">{{ c.nombre }}</td>
+              <td class="text-muted">{{ c.descripcion }}</td>
+              <td class="text-end fw-bold">
+                {{ c.disponible ? fmt4(c.uncertainty) : '—' }}
+              </td>
+              <td class="text-end">
+                <ng-container *ngIf="c.disponible; else noDof">
+                  <span *ngIf="c.dofInf; else dofFinito" class="fst-italic">
+                    ∞
+                  </span>
+                  <ng-template #dofFinito>
+                    {{ fmt4(c.dof) }}
+                  </ng-template>
+                </ng-container>
+                <ng-template #noDof>—</ng-template>
+              </td>
+              <td class="text-center">
+                <span *ngIf="c.disponible" class="badge bg-success">OK</span>
+                <span *ngIf="!c.disponible" class="badge bg-secondary"
+                      [title]="c.motivo || ''">N/A</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- ===== Resumen de certificados usados ===== -->
+      <h6 class="fw-bold mb-2" *ngIf="hojaSeleccionada">
+        <i class="bi bi-award me-1"></i>Certificados y diferencias de días
+      </h6>
+      <div class="table-responsive mb-4" *ngIf="hojaSeleccionada">
+        <table class="table table-hover table-bordered align-middle mb-0 small">
+          <thead class="table-dark">
+            <tr>
+              <th style="width: 44px;">#</th>
+              <th>Certificado</th>
+              <th>Tabla ID</th>
+              <th>Fecha cal.</th>
+              <th class="text-end">Días vs anterior</th>
+              <th class="text-end">Meses vs anterior</th>
+              <th class="text-end">n errores</th>
+              <th class="text-end">media error</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let c of certificadosOrdenados; let i = index">
+              <td class="text-muted">{{ i + 1 }}</td>
+              <td class="fw-semibold">{{ c.certificate_id || '—' }}</td>
+              <td class="small">{{ c.table_id || '—' }}</td>
+              <td class="small text-nowrap">{{ formatearFechaHoja(c.date_cal) }}</td>
+              <td class="text-end">
+                {{ i === 0 ? '—' : c.diasDesdeAnterior }}
+              </td>
+              <td class="text-end">
+                {{ i === 0 ? '—' : fmt4(c.mesesDesdeAnterior) }}
+              </td>
+              <td class="text-end">{{ c.nErrores }}</td>
+              <td class="text-end">{{ fmt4(c.mediaError) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+  </div>
+
+</div>

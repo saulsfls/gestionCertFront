@@ -38,8 +38,7 @@ export class IncCalService {
 
     const uncertainty =
       this.stats.mean(derivaIndividual) *
-      intervaloCalibracion *
-      (365 / 12);
+      intervaloCalibracion;
 
     return { uncertainty, dof: DOF_INF };
   }
@@ -151,10 +150,26 @@ export class IncCalService {
   // 4. ESTABILIDAD — JCGM 100:2008 §4.3.3, §4.3.4
   calcularEstabilidad(input: EstabilidadInput): UncertaintyOutput {
     const { errores } = input;
+    console.log('[IncCalService.calcularEstabilidad] Entrada:', {
+      n: errores?.length ?? 0,
+      errores,
+    });
+
     if (!errores || errores.length < 2) {
       throw new Error('Se requieren al menos 2 errores para estimar estabilidad');
     }
-    const uncertainty = Math.sqrt(this.stats.variance(errores));
+
+    const media = RStatsUtils.mean(errores);
+    const varianza = this.stats.variance(errores);
+    const uncertainty = Math.sqrt(varianza);
+
+    console.log('[IncCalService.calcularEstabilidad] Resultado:', {
+      media,
+      varianza,
+      uncertainty,
+      dof: DOF_INF,
+    });
+
     return { uncertainty, dof: DOF_INF };
   }
 
@@ -193,19 +208,6 @@ export class IncCalService {
     return { uncertainty, dof: DOF_INF };
   }
 
-  // ── HELPERS PRIVADOS ──
-
-  /**
-   * Normaliza la entrada a un arreglo de columnas independientes.
-   *
-   * Acepta dos formatos:
-   *  - `columnas: number[][]` → ya viene como [col][fila] con n libre por columna.
-   *  - `datos: number[][]`    → formato legacy [fila][col]; se transpone y se
-   *                              descartan celdas nulas o no numéricas.
-   *
-   * En ambos casos se eliminan NaN/Infinity por columna para que el cálculo
-   * no se contamine con celdas vacías.
-   */
   private normalizarColumnas(input: {
     datos?: number[][];
     columnas?: number[][];

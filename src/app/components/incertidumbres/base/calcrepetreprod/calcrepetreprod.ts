@@ -48,6 +48,7 @@ interface TablaCmc {
   rows: Array<Record<string, string | number | null>>;
   createdAt?: string | null;
   fechaHoja?: string;
+  creadoPor?: string;
 }
 
 interface SeleccionTabla {
@@ -67,6 +68,7 @@ interface ResultadoCalculo {
   reprod: UncertaintyOutput | null;
   columnas: number[][];
   etiquetasColumnas: string[];
+  usuariosColumnas: string[];
   mensaje?: string;
 }
 
@@ -234,6 +236,14 @@ export class Calcrepetreprod implements OnInit {
               (h as any)?.fecha ??
               null;
 
+              const rawUsuario = String(
+                (h as any)?.created_by ??
+                (h as any)?.createdBy ??
+                (h as any)?.usuario ??
+                (h as any)?.user ??
+                ''
+              ).trim();
+
             const data = this.hojasService.parseData<any>(h);
             const rawTables = data?.['Data Table'];
             if (!Array.isArray(rawTables)) continue;
@@ -252,21 +262,22 @@ export class Calcrepetreprod implements OnInit {
                 });
               }
               tablas.push({
-                hojaId: Number(h.id ?? 0),
-                tablaIndex: idx,
-                clave_u: String(t?.clave_u ?? ''),
-                unit,
-                ref_value: value,
-                comments: String(t?.comments ?? ''),
-                columns: (t?.columns ?? []).map((c) => ({
-                  key: String(c.key ?? ''),
-                  label: String(c.label ?? c.key ?? ''),
-                  unit: c.unit ? String(c.unit) : '',
-                })),
-                rows: Array.isArray(t?.rows) ? t.rows : [],
-                createdAt: rawFecha ? String(rawFecha) : null,
-                fechaHoja: this.formatearFechaHoja(rawFecha),
-              });
+                  hojaId: Number(h.id ?? 0),
+                  tablaIndex: idx,
+                  clave_u: String(t?.clave_u ?? ''),
+                  unit,
+                  ref_value: value,
+                  comments: String(t?.comments ?? ''),
+                  columns: (t?.columns ?? []).map((c) => ({
+                    key: String(c.key ?? ''),
+                    label: String(c.label ?? c.key ?? ''),
+                    unit: c.unit ? String(c.unit) : '',
+                  })),
+                  rows: Array.isArray(t?.rows) ? t.rows : [],
+                  createdAt: rawFecha ? String(rawFecha) : null,
+                  fechaHoja: this.formatearFechaHoja(rawFecha),
+                  creadoPor: rawUsuario || '—', // <-- Asignación
+                });
             });
           }
 
@@ -437,7 +448,7 @@ export class Calcrepetreprod implements OnInit {
       return;
     }
 
-    const columnas: { etiqueta: string; lecturas: number[] }[] = [];
+    const columnas: { etiqueta: string; usuario: string; lecturas: number[] }[] = [];
     for (const { t, sel } of seleccionadas) {
       const colKey = sel?.columnaLecturaKey;
       if (!colKey) {
@@ -459,8 +470,10 @@ export class Calcrepetreprod implements OnInit {
         return;
       }
 
+      const usuario = t.creadoPor && t.creadoPor !== '—' ? `${t.creadoPor}` : '';
       columnas.push({
-        etiqueta: `Hoja #${t.hojaId} · ${t.clave_u || 'tabla ' + (t.tablaIndex + 1)}`,
+        etiqueta: `Hoja: ${t.hojaId} ${t.clave_u || 'tabla ' + (t.tablaIndex + 1)}`,
+        usuario: t.creadoPor && t.creadoPor !== '—' ? t.creadoPor : '',
         lecturas,
       });
     }
@@ -520,6 +533,7 @@ export class Calcrepetreprod implements OnInit {
         reprod,
         columnas: columnasNumericas,
         etiquetasColumnas: columnas.map((c) => c.etiqueta),
+        usuariosColumnas: columnas.map((c) => c.usuario),
         mensaje: longitudesDistintas
           ? `Las columnas tienen longitudes distintas (n entre ${nMin} y ${nMax}). Esto puede afectar el cálculo del CMC.`
           : undefined,
@@ -781,61 +795,73 @@ export class Calcrepetreprod implements OnInit {
   }
 
   // ── Exportar CSV ──
+
   exportarExcel(): void {
-    if (!this.resultado) {
-      this.alert.warning('No hay resultado para exportar.', 'Sin datos');
-      return;
-    }
-    const r = this.resultado;
-    const lineas: string[] = [];
-    const sep = ',';
-    const esc = (s: any) => {
-      const str = String(s ?? '');
-      return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
-    };
-    const row = (arr: any[]) => lineas.push(arr.map(esc).join(sep));
-
-    row(['Fila', ...r.etiquetasColumnas]);
-    for (let f = 0; f < r.nMax; f++) {
-      const fila: any[] = [f + 1];
-      for (const col of r.columnas) {
-        fila.push(f < col.length ? this.fmt(col[f]) : '');
+      if (!this.resultado) {
+        this.alert.warning('No hay resultado para exportar.', 'Sin datos');
+        return;
       }
-      row(fila);
-    }
-    lineas.push('');
-    row(['Resumen']);
-    row(['Equipo', this.selectedEquipmentId]);
-    row(['PT', this.selectedPt]);
-    row(['Referencia', r.ref_value]);
-    row(['Unidad', r.unit]);
-    row(['Tablas', r.nTablas]);
-    row(['n por columna', r.nPorColumna.join(' | ')]);
-    row(['n mínimo', r.nMin]);
-    row(['n máximo', r.nMax]);
-    row(['Longitudes distintas', r.longitudesDistintas ? 'Sí' : 'No']);
-    lineas.push('');
-    row(['Repetibilidad']);
-    row(['u', this.fmt(r.rep?.uncertainty ?? 0)]);
-    row(['dof', this.fmt(r.rep?.dof ?? 0)]);
-    lineas.push('');
-    row(['Reproducibilidad']);
-    row(['u', this.fmt(r.reprod?.uncertainty ?? 0)]);
-    row(['dof', this.fmt(r.reprod?.dof ?? 0)]);
+      const r = this.resultado;
+      const lineas: string[] = [];
+      const sep = ',';
+      const esc = (s: any) => {
+        const str = String(s ?? '');
+        return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+      };
+      const row = (arr: any[]) => lineas.push(arr.map(esc).join(sep));
 
-    const csv = '\uFEFF' + lineas.join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    const safeRef = `${r.ref_value}${r.unit ? r.unit : ''}`.replace(/[^\w.-]/g, '_');
-    a.download = `RepRod_${this.selectedEquipmentId}_${this.selectedPt}_${safeRef}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    this.alert.success('CSV generado.', 'Exportado');
-  }
+      const usuariosPorColumna = r.etiquetasColumnas.map(
+        (_, idx) => r.usuariosColumnas?.[idx]?.trim() || '—'
+      );
+
+      row(['Fila', ...r.etiquetasColumnas]);
+      row(['Creado por', ...usuariosPorColumna]);
+      for (let f = 0; f < r.nMax; f++) {
+        const fila: any[] = [f + 1];
+        for (const col of r.columnas) {
+          fila.push(f < col.length ? this.fmt(col[f]) : '');
+        }
+        row(fila);
+      }
+
+      const usuariosUnicos = Array.from(
+        new Set(usuariosPorColumna.filter((u) => u && u !== '—'))
+      );
+
+      lineas.push('');
+      row(['Resumen']);
+      row(['Equipo', this.selectedEquipmentId]);
+      row(['PT', this.selectedPt]);
+      row(['Referencia', r.ref_value]);
+      row(['Unidad', r.unit]);
+      row(['Tablas', r.nTablas]);
+      row(['n por columna', r.nPorColumna.join(' | ')]);
+      row(['n mínimo', r.nMin]);
+      row(['n máximo', r.nMax]);
+      row(['Longitudes distintas', r.longitudesDistintas ? 'Sí' : 'No']);
+      row(['Usuarios hojas', usuariosUnicos.length ? usuariosUnicos.join(' | ') : '—']);
+      lineas.push('');
+      row(['Repetibilidad']);
+      row(['u', this.fmt(r.rep?.uncertainty ?? 0)]);
+      row(['dof', this.fmt(r.rep?.dof ?? 0)]);
+      lineas.push('');
+      row(['Reproducibilidad']);
+      row(['u', this.fmt(r.reprod?.uncertainty ?? 0)]);
+      row(['dof', this.fmt(r.reprod?.dof ?? 0)]);
+
+      const csv = '\uFEFF' + lineas.join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeRef = `${r.ref_value}${r.unit ? r.unit : ''}`.replace(/[^\w.-]/g, '_');
+      a.download = `RepRod_${this.selectedEquipmentId}_${this.selectedPt}_${safeRef}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      this.alert.success('CSV generado.', 'Exportado');
+    }
 
   private fmt(n: number): string {
     if (!Number.isFinite(n)) return '';
