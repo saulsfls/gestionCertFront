@@ -46,28 +46,28 @@
             <ul class="dropdown-menu" [class.show]="dropdowns.certificados">
               <li>
                 <a class="dropdown-item" routerLink="/new-cert" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.certificados = false">
-                  <i class="bi bi-file-earmark-plus me-2"></i>Crear certificado
+                  <i class="bi bi-file-earmark-plus me-2 text-success"></i>Crear certificado
                 </a>
               </li>
               <li>
                 <a class="dropdown-item" routerLink="/list-cert" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.certificados = false">
-                  <i class="bi bi-list-ul me-2"></i>Lista de certificados
+                  <i class="bi bi-list-ul me-2 text-primary"></i>Lista de certificados
                 </a>
               </li>
               <li>
                 <a class="dropdown-item" routerLink="/pimage" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.certificados = false">
-                  <i class="bi bi-image me-2"></i>Procesar imagen
+                  <i class="bi bi-image me-2 text-warning"></i>Procesar imagen
                 </a>
               </li>
               <li><hr class="dropdown-divider"></li>
               <li>
                 <a class="dropdown-item" routerLink="/admin-cert" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.certificados = false">
-                  <i class="bi bi-sliders me-2"></i>Administrar certificados
+                  <i class="bi bi-sliders me-2 text-danger"></i>Administrar certificados
                 </a>
               </li>
               <li>
                 <a class="dropdown-item" routerLink="/admin-titles-units" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.certificados = false">
-                  <i class="bi bi-rulers me-2"></i>Administrar Títulos y Unidades
+                  <i class="bi bi-rulers me-2 text-danger"></i>Administrar Títulos y Unidades
                 </a>
               </li>
             </ul>
@@ -86,18 +86,18 @@
             <ul class="dropdown-menu" [class.show]="dropdowns.cmc">
               <li>
                 <a class="dropdown-item" routerLink="/cmc-create" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.cmc = false">
-                  <i class="bi bi-plus-circle me-2"></i>Calcular un nuevo CMC
+                  <i class="bi bi-plus-circle me-2 text-success"></i>Calcular un nuevo CMC
                 </a>
               </li>
               <li>
                 <a class="dropdown-item" routerLink="/calcmc" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.cmc = false">
-                  <i class="bi bi-calculator me-2"></i>Módulo de cálculo del CMC
+                  <i class="bi bi-calculator me-2 text-info"></i>Módulo de cálculo del CMC
                 </a>
               </li>
               <li><hr class="dropdown-divider"></li>
               <li>
                 <a class="dropdown-item" routerLink="/cmc-list" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.cmc = false">
-                  <i class="bi bi-card-list me-2"></i>Lista de CMC
+                  <i class="bi bi-card-list me-2 text-primary"></i>Lista de CMC
                 </a>
               </li>
             </ul>
@@ -116,24 +116,24 @@
             <ul class="dropdown-menu" [class.show]="dropdowns.toma_datos">
               <li>
                 <a class="dropdown-item" routerLink="/toma-datos-exp" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.toma_datos = false">
-                  <i class="bi bi-speedometer2 me-2"></i>Toma de datos de Repetibilidad y Reproducibilidad
+                  <i class="bi bi-speedometer2 me-2 text-success"></i>Toma de datos de Repetibilidad y Reproducibilidad
                 </a>
               </li>
               <li>
                 <a class="dropdown-item" routerLink="/toma-datos-cert" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.toma_datos = false">
-                  <i class="bi bi-file-earmark-arrow-up me-2"></i>Toma de datos del certificado de calibración
+                  <i class="bi bi-file-earmark-arrow-up me-2 text-success"></i>Toma de datos del certificado de calibración
                 </a>
               </li>
               <li><hr class="dropdown-divider"></li>
               <li>
                 <a class="dropdown-item" routerLink="/inc-admin" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.toma_datos = false">
-                  <i class="bi bi-gear me-2"></i>Configuración de incertidumbres
+                  <i class="bi bi-gear me-2 text-secondary"></i>Configuración de incertidumbres
                 </a>
               </li>
               <li><hr class="dropdown-divider"></li>
               <li>
                 <a class="dropdown-item" routerLink="/hoja-datos-admin" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.toma_datos = false">
-                  <i class="bi bi-sliders me-2"></i>Administración de hojas de datos
+                  <i class="bi bi-sliders me-2 text-danger"></i>Administración de hojas de datos
                 </a>
               </li>
             </ul>
@@ -151,19 +151,19 @@
             </a>
             <ul class="dropdown-menu" [class.show]="dropdowns.calculo">
               <li>
-                <a class="dropdown-item" routerLink="/list-cal-inc" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.calculo = false">
-                  <i class="bi bi-list-ul me-2"></i>Lista de cálculos de incertidumbre
-                </a>
-              </li>
-              <li><hr class="dropdown-divider"></li>
-              <li>
                 <a class="dropdown-item" routerLink="/cal-repet-reprod" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.calculo = false">
-                  <i class="bi bi-sliders me-2"></i>Incertidumbre de Repetibilidad y Reproducibilidad
+                  <i class="bi bi-sliders me-2"></i>Calcular Incertidumbre de Repetibilidad y Reproducibilidad
                 </a>
               </li>
               <li>
                 <a class="dropdown-item" routerLink="/cal-inc-cert" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.calculo = false">
-                  <i class="bi bi-file-earmark-check me-2"></i>Incertidumbre de los certificados de calibración
+                  <i class="bi bi-file-earmark-check me-2"></i>Calcular Incertidumbre de los certificados de calibración
+                </a>
+              </li>
+              <li><hr class="dropdown-divider"></li>
+               <li>
+                <a class="dropdown-item" routerLink="/list-cal-inc" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.calculo = false">
+                  <i class="bi bi-list-ul me-2"></i>Lista de cálculos de incertidumbre
                 </a>
               </li>
             </ul>

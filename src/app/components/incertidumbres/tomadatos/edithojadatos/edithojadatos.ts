@@ -237,7 +237,18 @@ export class Edithojadatos implements OnInit {
     this.cdr.detectChanges();
 
     this.hojaService.obtenerPorId(id).subscribe({
-      next: (h: DataSheet) => {
+      next: async (h: DataSheet) => {
+        const data = this.hojaService.parseData<any>(h);
+
+        if (!this.tieneClavesU5Y6(data)) {
+          this.cargando = false;
+          this.cdr.detectChanges();
+
+          await this.alert.confirm('Esta hoja no se puede editar');
+          this.router.navigate(['/hoja-datos-admin']);
+          return;
+        }
+
         this.patronSeleccionadoId = String(h.equipment_id ?? '').trim();
         this.ptSeleccionado = String(h.pt ?? '').trim();
 
@@ -251,7 +262,6 @@ export class Edithojadatos implements OnInit {
         this.cargarValoresReferencia(this.patronSeleccionadoId);
 
         // Parsear data['Data Table'] → DataTable[]
-        const data = this.hojaService.parseData<any>(h);
         const rawTables = data?.['Data Table'] ?? [];
         this.tablas = Array.isArray(rawTables)
           ? rawTables.map((t: any) => this.normalizarTabla(t))
@@ -275,6 +285,26 @@ export class Edithojadatos implements OnInit {
         this.router.navigate(['/hoja-datos-admin']);
       },
     });
+  }
+
+  private tieneClavesU5Y6(data: any): boolean {
+    let parsed = data;
+
+    if (typeof parsed === 'string') {
+      try {
+        parsed = JSON.parse(parsed);
+      } catch {
+        return false;
+      }
+    }
+
+    const claveU = parsed?.clave_u;
+    if (!claveU || typeof claveU !== 'object') {
+      return false;
+    }
+
+    const keys = Array.isArray(claveU) ? claveU : Object.keys(claveU);
+    return keys.includes('U5') && keys.includes('U6');
   }
 
   private normalizarTabla(t: any): DataTable {

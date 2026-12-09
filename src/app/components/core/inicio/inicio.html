@@ -1,165 +1,282 @@
 <div class="container py-4">
   <!-- Hero / Bienvenida -->
-<div class="p-5 mb-4 bg-light rounded-3 shadow-sm border">
-  <div class="container-fluid py-2">
-    <div class="row align-items-center">
-      <!-- Columna de Texto (Izquierda) -->
-      <div class="col-lg-8">
-        <h1 class="display-5 fw-bold text-danger">Sistema de Gestión de Certificados</h1>
-        <p class="fs-6 text-muted mt-2 mb-0">
-          Bienvenido a la plataforma centralizada para la digitalización de certificados mediante Inteligencia Artificial,
-          el cálculo avanzado de capacidades de medición y calibración (CMC), y el uso de herramientas de desarrollo integradas.
-        </p>
-        <button class="btn btn-outline-danger my-4" (click)="regresarCRM()">Regresar al CRM</button>
-      </div>
+  <div class="p-5 mb-4 bg-light rounded-3 shadow-sm border">
+    <div class="container-fluid py-2">
+      <div class="row align-items-center">
+        <!-- Columna de Texto (Izquierda) -->
+        <div class="col-lg-8">
+          <h1 class="display-5 fw-bold text-danger">Sistema de Gestión de Certificados</h1>
+          <p class="fs-6 text-muted mt-2 mb-0">
+            Bienvenido a la plataforma centralizada para la digitalización de certificados mediante Inteligencia Artificial,
+            el cálculo avanzado de capacidades de medición y calibración (CMC), y el uso de herramientas de desarrollo integradas.
+          </p>
+          <button class="btn btn-outline-danger my-4" (click)="regresarCRM()">Regresar al CRM</button>
+        </div>
 
-      <!-- Columna del Logo (Derecha) -->
-      <div class="col-lg-4 text-center text-lg-end mt-4 mt-lg-0">
-        <img src="logo.png" alt="Logo de la Aplicación" class="img-fluid" style="max-height: 140px; object-fit: contain;">
+        <!-- Columna del Logo (Derecha) -->
+        <div class="col-lg-4 text-center text-lg-end mt-4 mt-lg-0">
+          <img src="logo.png" alt="Logo de la Aplicación" class="img-fluid" style="max-height: 140px; object-fit: contain;">
+        </div>
       </div>
     </div>
   </div>
-</div>
 
-  <!-- Sección 1: Módulo de Certificados -->
+  <!-- Sección 1: Certificados (6 tarjetas -> 2 filas de 3 en lg) -->
   <div class="mb-5">
     <div class="d-flex align-items-center mb-3">
       <div class="bg-primary text-white rounded p-2 me-3">
-        <i class="bi bi-file-earmark-text fs-4"></i>
+        <i class="bi bi-file-earmark-check fs-4"></i>
       </div>
-      <h2 class="h3 mb-0 text-dark">Módulo de Certificados</h2>
+      <h2 class="h3 mb-0 text-dark">Certificados</h2>
     </div>
-    <p class="text-muted">Digitalización, almacenamiento y gestión completa de certificados de calibración.</p>
-    <!--Seccion 1: Modulo de certificados-->
+    <p class="text-muted">Digitalización, almacenamiento y gestión de certificados de calibración.</p>
+
     <div class="row g-4">
-      <!-- Crear Certificado -->
+      <!-- Crear certificado -->
       <div class="col-md-6 col-lg-4">
         <div class="card h-100 shadow-sm border-0">
           <div class="card-body">
-            <span class="btn btn-success mb-4" routerLink="/new-cert">Entrada de datos</span>
-            <h5 class="card-title fw-bold">Crear Certificado</h5>
+            <span class="btn btn-success mb-3" routerLink="/new-cert">
+              <i class="bi bi-file-earmark-plus me-1"></i>Crear certificado
+            </span>
+            <h5 class="card-title fw-bold">Crear certificado</h5>
             <p class="card-text small text-muted">
-              Digitaliza archivos originales usando IA como apoyo para rellenar tablas, compactar y aislar la información relevante estructurada en tablas.
+              Digitalización de un certificado almacenado en CRM.<br>
+              A partir de los datos se realizan cálculos en los módulos correspondientes y la extracción de hojas de datos.
             </p>
           </div>
         </div>
       </div>
 
-      <!-- Lista de Certificados -->
+      <!-- Lista de certificados -->
       <div class="col-md-6 col-lg-4">
         <div class="card h-100 shadow-sm border-0">
           <div class="card-body">
-            <span class="btn btn-primary mb-4" routerLink="/list-cert">Gestión</span>
-            <h5 class="card-title fw-bold">Lista de Certificados</h5>
-            <p class="card-text small text-muted mb-2">Visualiza y filtra todos los certificados (activos/inactivos, por ID o nombre). Cada uno incluye:</p>
-            <ul class="small text-muted ps-3 mb-0">
-              <li><strong>Ver Resumen:</strong> Detalles y formato JSON.</li>
-              <li><strong>Ver Detalle:</strong> Tablas completas y exportación a Excel.</li>
-              <li><strong>Desactivar:</strong> Marca certificados como obsoletos/viejos.</li>
+            <span class="btn btn-primary mb-3" routerLink="/list-cert">
+              <i class="bi bi-list-ul me-1"></i>Lista de certificados
+            </span>
+            <h5 class="card-title fw-bold">Lista de certificados</h5>
+            <p class="card-text small text-muted mb-2">
+              Muestra todos los certificados actualmente cargados, junto con las opciones de edición disponibles:
+            </p>
+            <ul class="card-text small text-muted ps-3 mb-0">
+              <li>Editar certificado</li>
+              <li>Marcar certificados como obsoletos</li>
+              <li>Eliminar certificado</li>
             </ul>
           </div>
         </div>
       </div>
 
-      <!-- Editar Certificado y Herramientas -->
+      <!-- Procesar imagen -->
       <div class="col-md-6 col-lg-4">
         <div class="card h-100 shadow-sm border-0">
           <div class="card-body">
-            <span class="btn btn-warning mb-4" routerLink="/list-cert">Edición Avanzada</span>
-            <h5 class="card-title fw-bold">Editar y Tratamiento</h5>
-            <p class="card-text small text-muted mb-2">Edita datos de tablas y certificado con herramientas interactivas por columna:</p>
-            <ul class="small text-muted ps-3 mb-0">
-              <li><strong>Separar texto:</strong> Divide cadenas usando '±' en número e incertidumbre (ej: <code>-0,0016 ± 0,0022</code>).</li>
-              <li><strong>Eliminar texto:</strong> Limpia el contenido de columnas seleccionadas.</li>
+            <span class="btn btn-warning mb-3" routerLink="/pimage">
+              <i class="bi bi-image me-1"></i>Procesar imagen
+            </span>
+            <h5 class="card-title fw-bold">Procesar imagen</h5>
+            <p class="card-text small text-muted">
+              Herramienta de extracción de tablas desde una imagen a texto.<br>
+              Funciona mediante un modelo OCR y permite exportar estas tablas a Excel.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Administrar certificados -->
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100 shadow-sm border-0">
+          <div class="card-body">
+            <span class="btn btn-danger mb-3" routerLink="/admin-cert">
+              <i class="bi bi-sliders me-1"></i>Administrar certificados
+            </span>
+            <h5 class="card-title fw-bold">Administrar certificados</h5>
+            <p class="card-text small text-muted mb-2">
+              Muestra todos los certificados con sus datos relevantes para auditoría:
+            </p>
+            <ul class="card-text small text-muted ps-3 mb-0">
+              <li>Eliminación de certificados</li>
+              <li>Generación de reportes</li>
+              <li>Vaciado de datos a PDF</li>
             </ul>
           </div>
         </div>
       </div>
 
-      <!-- Administrar Certificados -->
+      <!-- Administrar Títulos y Unidades -->
       <div class="col-md-6 col-lg-4">
         <div class="card h-100 shadow-sm border-0">
           <div class="card-body">
-            <span class="btn btn-danger mb-3" routerLink="/list-cert">Restringido</span>
-            <h5 class="card-title fw-bold">Administrar Certificados</h5>
-            <p class="card-text small text-muted">
-              Panel exclusivo de control y gestión global al que solo pueden acceder los usuarios con rol de administrador.
+            <span class="btn btn-danger mb-3" routerLink="/admin-titles-units">
+              <i class="bi bi-rulers me-1"></i>Administrar Títulos y Unidades
+            </span>
+            <h5 class="card-title fw-bold">Administrar Títulos y Unidades</h5>
+            <p class="card-text small text-muted mb-2">
+              Muestra todos los títulos disponibles para colocar en las tablas de los certificados, con las siguientes opciones:
             </p>
-          </div>
-        </div>
-      </div>
-      <!---->
-      <div class="col-md-6 col-lg-4">
-        <div class="card h-100 shadow-sm border-0">
-          <div class="card-body">
-            <span class="btn btn-warning mb-3" (click)="ayuda()"><i class="bi bi-question-circle me-2"></i> Ayuda</span>
-            <h5 class="card-title fw-bold">Informacion</h5>
-            <p class="card-text small text-muted">
-              Siempre que aparezca el boton de informacion desplegara una alerta con informacion relevante acerca del software
-            </p>
+            <ul class="card-text small text-muted ps-3 mb-0">
+              <li>Creación de nuevos títulos y subparámetros / mesurandos</li>
+              <li>Ligar unidades a los subparámetros creados</li>
+              <li>Crear nuevas unidades</li>
+              <li>Editar el JSON maestro del catálogo de títulos y unidades</li>
+            </ul>
           </div>
         </div>
       </div>
 
+      <!-- Ayuda / Información -->
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100 shadow-sm border-0">
+          <div class="card-body">
+            <span class="btn btn-warning mb-3" (click)="ayuda()">
+              <i class="bi bi-question-circle me-1"></i>Ayuda
+            </span>
+            <h5 class="card-title fw-bold">Información</h5>
+            <p class="card-text small text-muted">
+              Siempre que aparezca este botón se mostrará información relevante acerca del formulario que se está llenando,
+              o información sobre para qué y cómo funciona el módulo.
+            </p>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
-  <!-- Sección 2: Módulo de CMC -->
+  <!-- Sección 2: CMC (3 tarjetas -> 1 fila de 3 en lg) -->
   <div class="mb-5">
     <div class="d-flex align-items-center mb-3">
       <div class="bg-success text-white rounded p-2 me-3">
-        <i class="bi bi-calculator fs-4"></i>
+        <i class="bi bi-graph-up-arrow fs-4"></i>
       </div>
-      <h2 class="h3 mb-0 text-dark">Módulo CMC</h2>
+      <h2 class="h3 mb-0 text-dark">CMC</h2>
     </div>
-    <p class="text-muted">Cálculo, simulación y administración de parámetros y resultados de CMC.</p>
+    <p class="text-muted">Cálculo, simulación y consulta de capacidades de medición y calibración.</p>
 
     <div class="row g-4">
-      <!-- Parámetros de CMC -->
-      <div class="col-md-6 col-lg-3">
+      <!-- Calcular un nuevo CMC -->
+      <div class="col-md-6 col-lg-4">
         <div class="card h-100 shadow-sm border-0">
           <div class="card-body">
-            <h5 class="btn btn-primary mb-2" routerLink="/cmc-create">Parámetros de CMC</h5>
+            <span class="btn btn-success mb-3" routerLink="/cmc-create">
+              <i class="bi bi-plus-circle me-1"></i>Calcular un nuevo CMC
+            </span>
+            <h5 class="card-title fw-bold">Calcular un nuevo CMC</h5>
             <p class="card-text small text-muted">
-              Calcula un registro por cada tabla, obligando al usuario a mantener el mismo rango para el cálculo.
+              Calcula un nuevo CMC mostrando los certificados relacionados con el equipo al cual se le desea calcular el CMC.
             </p>
           </div>
         </div>
       </div>
 
-      <!-- Parámetros por Rangos -->
-      <div class="col-md-6 col-lg-3">
+      <!-- Módulo de cálculo del CMC -->
+      <div class="col-md-6 col-lg-4">
         <div class="card h-100 shadow-sm border-0">
           <div class="card-body">
-            <h5 class="btn btn-primary mb-2" routerLink="/cmc-paramsvf">CMC por Rangos</h5>
+            <span class="btn btn-info mb-3" routerLink="/calcmc">
+              <i class="bi bi-calculator me-1"></i>Módulo de cálculo del CMC
+            </span>
+            <h5 class="card-title fw-bold">Módulo de cálculo del CMC</h5>
             <p class="card-text small text-muted">
-              Toma todos los registros por rango, promedia errores y selecciona la incertidumbre más alta asociada.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Resultados de CMC -->
-      <div class="col-md-6 col-lg-3">
-        <div class="card h-100 shadow-sm border-0">
-          <div class="card-body">
-            <h5 class="btn btn-success mb-2" routerLink="/cmc-list">Resultados de CMC</h5>
-            <p class="card-text small text-muted">
-              Muestra pesos de contribución a la incertidumbre. Permite guardar selecciones específicas o todos los cálculos.
+              Muestra el cálculo del CMC en tiempo real.<br>
+              En este módulo los parámetros deben ingresarse de manera manual para realizar el cálculo al instante.
             </p>
           </div>
         </div>
       </div>
 
       <!-- Lista de CMC -->
-      <div class="col-md-6 col-lg-3">
+      <div class="col-md-6 col-lg-4">
         <div class="card h-100 shadow-sm border-0">
           <div class="card-body">
-            <h5 class="btn btn-warning mb-2" routerLink="/cmc-list">Lista de CMC</h5>
-            <p class="card-text small text-muted mb-2">Historial de CMCs calculados con opciones de:</p>
-            <ul class="small text-muted ps-3 mb-0">
-              <li><strong>Ver Resumen:</strong> Incertidumbres más relevantes.</li>
-              <li><strong>Ver Detalle:</strong> Pesos, detalles completos y exportación a Excel.</li>
+            <span class="btn btn-primary mb-3" routerLink="/cmc-list">
+              <i class="bi bi-card-list me-1"></i>Lista de CMC
+            </span>
+            <h5 class="card-title fw-bold">Lista de CMC</h5>
+            <p class="card-text small text-muted">
+              Muestra todos los CMC calculados y almacenados.<br>
+              Permite filtrar por equipo y procedimiento técnico, además de consultar su vigencia y detalles del cálculo.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sección 3: Toma de datos (4 tarjetas -> 2 filas de 2 en lg para evitar 3+1) -->
+  <div class="mb-5">
+    <div class="d-flex align-items-center mb-3">
+      <div class="bg-info text-white rounded p-2 me-3">
+        <i class="bi bi-clipboard-data fs-4"></i>
+      </div>
+      <h2 class="h3 mb-0 text-dark">Toma de datos</h2>
+    </div>
+    <p class="text-muted">Registro y configuración de datos experimentales, certificados y hojas de datos.</p>
+
+    <div class="row g-4">
+      <!-- Toma de datos de Repetibilidad y Reproducibilidad -->
+      <div class="col-md-6">
+        <div class="card h-100 shadow-sm border-0">
+          <div class="card-body">
+            <span class="btn btn-success mb-3" routerLink="/toma-datos-exp">
+              <i class="bi bi-speedometer2 me-1"></i>Toma de datos R&amp;R
+            </span>
+            <h5 class="card-title fw-bold">Toma de datos de Repetibilidad y Reproducibilidad</h5>
+            <p class="card-text small text-muted">
+              En este módulo se crea una nueva hoja de datos que posteriormente se utiliza para calcular la repetibilidad y la reproducibilidad.<br>
+              La toma de datos se realiza de manera manual o se vacía desde la hoja de datos.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toma de datos del certificado de calibración -->
+      <div class="col-md-6">
+        <div class="card h-100 shadow-sm border-0">
+          <div class="card-body">
+            <span class="btn btn-success mb-3" routerLink="/toma-datos-cert">
+              <i class="bi bi-file-earmark-arrow-up me-1"></i>Toma de datos certificado
+            </span>
+            <h5 class="card-title fw-bold">Toma de datos del certificado de calibración</h5>
+            <p class="card-text small text-muted">
+              Toma los datos de los certificados; para crear la hoja de datos se requieren como mínimo dos certificados de calibración del equipo.<br>
+              El usuario debe seleccionar los errores e incertidumbres a ingresar en el certificado de calibración.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Configuración de incertidumbres -->
+      <div class="col-md-6">
+        <div class="card h-100 shadow-sm border-0">
+          <div class="card-body">
+            <span class="btn btn-secondary mb-3" routerLink="/inc-admin">
+              <i class="bi bi-gear me-1"></i>Configuración de incertidumbres
+            </span>
+            <h5 class="card-title fw-bold">Configuración de incertidumbres</h5>
+            <p class="card-text small text-muted">
+              Muestra las incertidumbres ya consideradas y creadas en la modularización del presupuesto de incertidumbres.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Administración de hojas de datos -->
+      <div class="col-md-6">
+        <div class="card h-100 shadow-sm border-0">
+          <div class="card-body">
+            <span class="btn btn-danger mb-3" routerLink="/hoja-datos-admin">
+              <i class="bi bi-sliders me-1"></i>Administración de hojas de datos
+            </span>
+            <h5 class="card-title fw-bold">Administración de hojas de datos</h5>
+            <p class="card-text small text-muted mb-2">
+              Muestra todas las hojas de datos creadas junto con las tablas que las componen y los parámetros relevantes para cada incertidumbre. Permite:
+            </p>
+            <ul class="card-text small text-muted ps-3 mb-0">
+              <li>Ver el detalle de la hoja de datos</li>
+              <li>Eliminar la hoja de datos</li>
+              <li>Editar la hoja de datos</li>
+              <li>Ver los cálculos ligados a esta hoja</li>
             </ul>
           </div>
         </div>
@@ -167,53 +284,61 @@
     </div>
   </div>
 
-  <!-- Sección 3: Herramientas -->
+  <!-- Sección 4: Cálculo (3 tarjetas -> 1 fila de 3 en lg) -->
   <div class="mb-4">
     <div class="d-flex align-items-center mb-3">
-      <div class="bg-secondary text-white rounded p-2 me-3">
-        <i class="bi bi-tools fs-4"></i>
+      <div class="bg-dark text-white rounded p-2 me-3">
+        <i class="bi bi-calculator fs-4"></i>
       </div>
-      <h2 class="h3 mb-0 text-dark">Herramientas de Desarrollo</h2>
+      <h2 class="h3 mb-0 text-dark">Cálculo</h2>
     </div>
-    <p class="text-muted">Utilidades auxiliares para pruebas, procesamiento y configuración.</p>
+    <p class="text-muted">Cálculo y consulta de incertidumbres de medición.</p>
 
     <div class="row g-4">
-      <!-- Cálculo Manual -->
-      <div class="col-md-4">
+      <!-- Calcular Incertidumbre de Repetibilidad y Reproducibilidad -->
+      <div class="col-md-6 col-lg-4">
         <div class="card h-100 shadow-sm border-0">
           <div class="card-body">
-            <h5 class="btn btn-outline-primary" routerLink="/calcmc">Cálculo del CMC</h5>
+            <span class="btn btn-primary mb-3" routerLink="/cal-repet-reprod">
+              <i class="bi bi-sliders me-1"></i>Calcular Incertidumbre R&amp;R
+            </span>
+            <h5 class="card-title fw-bold">Calcular Incertidumbre de Repetibilidad y Reproducibilidad</h5>
             <p class="card-text small text-muted">
-              Ingresa parámetros manualmente para realizar un cálculo interactivo con resultados mostrados en tiempo real.
+              Calcula la incertidumbre usando como base la hoja de datos tomada; permite guardar el cálculo y exportarlo a Excel.
             </p>
           </div>
         </div>
       </div>
 
-      <!-- Procesar Imagen -->
-      <div class="col-md-4">
+      <!-- Calcular Incertidumbre de los certificados de calibración -->
+      <div class="col-md-6 col-lg-4">
         <div class="card h-100 shadow-sm border-0">
           <div class="card-body">
-            <h5 class="btn btn-outline-success" routerLink="/pimage">Procesar Imagen</h5>
+            <span class="btn btn-primary mb-3" routerLink="/cal-inc-cert">
+              <i class="bi bi-file-earmark-check me-1"></i>Calcular Incertidumbre de certificados
+            </span>
+            <h5 class="card-title fw-bold">Calcular Incertidumbre de los certificados de calibración</h5>
             <p class="card-text small text-muted">
-              Sube una imagen de prueba; el servidor procesará la solicitud y devolverá la tabla extraída renderizada en HTML.
+              Utiliza los datos vaciados en la hoja de datos del certificado de calibración para calcular 4 incertidumbres base.
             </p>
           </div>
         </div>
       </div>
 
-      <!-- Configuración de Alertas -->
-      <div class="col-md-4">
+      <!-- Lista de cálculos de incertidumbre -->
+      <div class="col-md-6 col-lg-4">
         <div class="card h-100 shadow-sm border-0">
           <div class="card-body">
-            <h5 class="btn btn-outline-danger" routerLink="/alert-conf">Configuración de Alertas</h5>
+            <span class="btn btn-secondary mb-3" routerLink="/list-cal-inc">
+              <i class="bi bi-list-ul me-1"></i>Lista de cálculos de incertidumbre
+            </span>
+            <h5 class="card-title fw-bold">Lista de cálculos de incertidumbre</h5>
             <p class="card-text small text-muted">
-              Panel de demostración y ejemplos de cómo se gestionan y configuran las alertas del sistema y notificaciones.
+              Muestra todos los cálculos guardados de las incertidumbres consideradas hasta ahora.
             </p>
           </div>
         </div>
       </div>
-
     </div>
   </div>
 </div>

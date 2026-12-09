@@ -1,28 +1,52 @@
-<div class="toolbar">
-  <button class="btn btn-primary" (click)="nuevoRegistro()">
-    + Nuevo registro
-  </button>
-</div>
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
+    <div>
+      <h2 class="h4 fw-bold mb-1">
+        <i class="bi bi-calculator me-2 text-primary"></i>Iconos de Cálculo y Manejo de Datos
+      </h2>
+      <p class="text-muted small mb-0">
+        Haz clic en <strong>Copiar</strong> para obtener la etiqueta <code>&lt;i&gt;</code> con sus clases de Bootstrap.
+      </p>
+    </div>
 
-@if (cargando) {
-  <p>Cargando…</p>
-} @else {
-  <table>
-    <thead>
-      <tr>
-        @for (key of getKeys(); track key) {
-          <th>{{ key }}</th>
-        }
-      </tr>
-    </thead>
-    <tbody>
-      @for (row of datosActuales; track $index) {
-        <tr>
-          @for (key of getKeys(); track key) {
-            <td>{{ formatValue(row[key]) }}</td>
-          }
-        </tr>
-      }
-    </tbody>
-  </table>
-}
+    @if (lastCopiedHtml(); as copied) {
+      <div class="alert alert-success py-1 px-3 mb-0 mt-2 mt-md-0 small d-flex align-items-center">
+        <i class="bi bi-check-circle-fill me-2"></i>
+        <span>Copiado: <code>{{ copied }}</code></span>
+      </div>
+    }
+  </div>
+
+  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+    @for (item of items; track item.label; let i = $index) {
+      <div class="col">
+        <div class="card h-100 shadow-sm border">
+          <div class="card-body d-flex flex-column justify-content-between gap-3">
+            <div class="d-flex align-items-center justify-content-between">
+              <div class="d-flex align-items-center" [innerHTML]="item.html"></div>
+              <span class="fw-semibold me-auto ms-1">{{ item.label }}</span>
+              <span class="badge rounded-pill text-bg-light border text-muted">{{ item.category }}</span>
+            </div>
+
+            <div class="bg-light border rounded p-2 font-monospace small text-break user-select-all">
+              {{ item.html }}
+            </div>
+
+            <button
+              type="button"
+              class="btn btn-sm w-100"
+              [class.btn-success]="copiedIndex() === i"
+              [class.btn-outline-primary]="copiedIndex() !== i"
+              (click)="copySnippet(item.html, i)">
+              @if (copiedIndex() === i) {
+                <i class="bi bi-check2 me-1"></i>¡Copiado!
+              } @else {
+                <i class="bi bi-clipboard me-1"></i>Copiar etiqueta con estilos
+              }
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</div>

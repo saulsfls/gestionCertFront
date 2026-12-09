@@ -361,8 +361,8 @@ private aplicarRefValuePorDefecto(): void {
   // ── Columnas ──
   private crearColumnaVacia(n: number, unidad: string): DataTableColumn {
     return {
-      key: this.generarKeyUnica(`col_${n}`),
-      label: unidad ? `${unidad} Medido ${n}` : `Medido ${n}`,
+      key: this.generarKeyUnica(`muestra_${n}`),
+      label: `Medido ${n}`,
       unit: unidad,
       type: 'number',
     };
