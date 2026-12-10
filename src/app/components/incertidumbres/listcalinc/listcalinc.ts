@@ -37,6 +37,11 @@ interface CampoResumen {
   icono: string;
 }
 
+interface OpcionFiltro {
+  key: string;
+  label: string;
+}
+
 @Component({
   selector: 'app-listcalinc',
   standalone: true,
@@ -59,8 +64,21 @@ export class Listcalinc implements OnInit {
   hojasColapsadas: Record<string, boolean> = {};
   obsoletandoIds: Record<number, boolean> = {};
 
+  // ── Filtros ──
   textoBusqueda = '';
-  filtroTipo: 'todos' | 'con-hoja' | 'sin-hoja' = 'todos';
+  filtroTipo: 'todas' | 'porcentaje' | 'unidades' = 'todas';
+  filtroEquipo = '';
+  filtroPt = '';
+  filtroIncertidumbre = '';
+
+  // ── Opciones para selects ──
+  equiposDisponibles: OpcionFiltro[] = [];
+  ptsDisponibles: OpcionFiltro[] = [];
+  incertidumbresDisponibles: OpcionFiltro[] = [];
+
+  // ── Paginación ──
+  pagina = 1;
+  tamanoPagina = 50;
 
   keyExpandida: string | null = null;
   filaSeleccionada: CalculoHojaRow | null = null;
@@ -69,6 +87,7 @@ export class Listcalinc implements OnInit {
     this.cargarDatos();
   }
 
+  // ── Carga ──
   cargarDatos(): void {
     this.cargando = true;
     this.errorCarga = null;
@@ -82,6 +101,7 @@ export class Listcalinc implements OnInit {
         if (!calculos || calculos.length === 0) {
           this.filas = [];
           this.camposResumen = [];
+          this.actualizarOpcionesFiltro();
           this.cargando = false;
           this.cdr.detectChanges();
           this.alert.info(
@@ -153,6 +173,7 @@ export class Listcalinc implements OnInit {
           )
           .sort((a, b) => b.calc_id - a.calc_id);
 
+        this.actualizarOpcionesFiltro();
         this.cargando = false;
         this.cdr.detectChanges();
 
@@ -207,19 +228,70 @@ export class Listcalinc implements OnInit {
     };
   }
 
-  get filasFiltradas(): CalculoHojaRow[] {
-    return this.filas.filter((f) => {
-      const tieneHojas = f.data_sheet_ids.length > 0;
-      if (this.filtroTipo === 'con-hoja' && !tieneHojas) return false;
-      if (this.filtroTipo === 'sin-hoja' && tieneHojas) return false;
-      if (!this.textoBusqueda.trim()) return true;
+  // ── Opciones dinámicas de filtro ──
+  private actualizarOpcionesFiltro(): void {
+    const equipos = new Set<string>();
+    const pts = new Set<string>();
+    const incs = new Map<string, string>();
 
-      const t = this.textoBusqueda.toLowerCase().trim();
+    for (const f of this.filas) {
+      const eq = String(f.calUncertainty.equipment_id ?? '').trim();
+      if (eq) equipos.add(eq);
+
+      const pt = String(f.calUncertainty.pt ?? '').trim();
+      if (pt) pts.add(pt);
+
+      const uId = String(f.u_id);
+      const nombre = f.incertidumbre?.name ?? `U${f.u_id}`;
+      incs.set(uId, `${uId} — ${nombre}`);
+    }
+
+    this.equiposDisponibles = Array.from(equipos)
+      .sort((a, b) => a.localeCompare(b, 'es'))
+      .map((e) => ({ key: e, label: e }));
+
+    this.ptsDisponibles = Array.from(pts)
+      .sort((a, b) => a.localeCompare(b, 'es'))
+      .map((p) => ({ key: p, label: p }));
+
+    this.incertidumbresDisponibles = Array.from(incs.entries())
+      .sort((a, b) => a[1].localeCompare(b[1], 'es'))
+      .map(([key, label]) => ({ key, label }));
+  }
+
+  // ── Clasificación por unidad ──
+  private esPorcentaje(f: CalculoHojaRow): boolean {
+    const u = String(f.calUncertainty.unit ?? '').trim();
+    return u === '%';
+  }
+
+  // ── Filtro reactivo ──
+  get filasFiltradas(): CalculoHojaRow[] {
+    const t = this.textoBusqueda.toLowerCase().trim();
+    const eq = this.filtroEquipo.trim();
+    const pt = this.filtroPt.trim();
+    const inc = this.filtroIncertidumbre.trim();
+
+    return this.filas.filter((f) => {
+      // 1) Filtro por unidad
+      const pct = this.esPorcentaje(f);
+      if (this.filtroTipo === 'porcentaje' && !pct) return false;
+      if (this.filtroTipo === 'unidades' && pct) return false;
+
+      // 2) Filtros select
+      if (eq && String(f.calUncertainty.equipment_id ?? '') !== eq) return false;
+      if (pt && String(f.calUncertainty.pt ?? '') !== pt) return false;
+      if (inc && String(f.u_id) !== inc) return false;
+
+      // 3) Búsqueda de texto
+      if (!t) return true;
       const hojasTexto = f.data_sheet_ids.join(',').toLowerCase();
+      const unit = String(f.calUncertainty.unit ?? '').toLowerCase();
       return (
         String(f.calc_id).includes(t) ||
         String(f.u_id).includes(t) ||
         hojasTexto.includes(t) ||
+        unit.includes(t) ||
         (f.calUncertainty.equipment_id?.toLowerCase().includes(t) ?? false) ||
         (f.calUncertainty.pt?.toLowerCase().includes(t) ?? false) ||
         (f.incertidumbre?.clave?.toLowerCase().includes(t) ?? false) ||
@@ -228,6 +300,67 @@ export class Listcalinc implements OnInit {
     });
   }
 
+  get totalPaginas(): number {
+    return Math.max(1, Math.ceil(this.filasFiltradas.length / this.tamanoPagina));
+  }
+
+  get filasPaginadas(): CalculoHojaRow[] {
+    const inicio = (this.pagina - 1) * this.tamanoPagina;
+    return this.filasFiltradas.slice(inicio, inicio + this.tamanoPagina);
+  }
+
+  get resumenFiltros(): string {
+    const partes: string[] = [];
+    if (this.filtroTipo !== 'todas') {
+      partes.push(
+        this.filtroTipo === 'porcentaje' ? 'unidad = %' : 'unidad ≠ %'
+      );
+    }
+    if (this.filtroEquipo) partes.push(`equipo = ${this.filtroEquipo}`);
+    if (this.filtroPt) partes.push(`PT = ${this.filtroPt}`);
+    if (this.filtroIncertidumbre) {
+      const opt = this.incertidumbresDisponibles.find(
+        (o) => o.key === this.filtroIncertidumbre
+      );
+      partes.push(`incertidumbre = ${opt?.label ?? this.filtroIncertidumbre}`);
+    }
+    if (this.textoBusqueda.trim()) partes.push(`"${this.textoBusqueda.trim()}"`);
+    return partes.join(' · ');
+  }
+
+  limpiarFiltros(): void {
+    this.textoBusqueda = '';
+    this.filtroTipo = 'todas';
+    this.filtroEquipo = '';
+    this.filtroPt = '';
+    this.filtroIncertidumbre = '';
+    this.pagina = 1;
+    this.cdr.detectChanges();
+  }
+
+  onFiltroChange(): void {
+    this.pagina = 1;
+    this.cdr.detectChanges();
+  }
+
+  irPagina(p: number): void {
+    if (p < 1 || p > this.totalPaginas) return;
+    this.pagina = p;
+    this.cdr.detectChanges();
+  }
+
+  anterior(): void {
+    this.irPagina(this.pagina - 1);
+  }
+  siguiente(): void {
+    this.irPagina(this.pagina + 1);
+  }
+
+  trackByKey(_: number, item: CalculoHojaRow): string {
+    return item.key;
+  }
+
+  // ── Detalle / acciones (sin cambios) ──
   toggleDetalle(key: string, fila: CalculoHojaRow): void {
     if (this.keyExpandida === key) {
       this.keyExpandida = null;
@@ -246,11 +379,7 @@ export class Listcalinc implements OnInit {
     const fechaRef = f.vinculos[0]?.calculated_at ?? f.calUncertainty.created_at;
 
     return [
-      {
-        etiqueta: 'ID Cálculo',
-        valor: String(f.calc_id),
-        icono: 'bi-hash',
-      },
+      { etiqueta: 'ID Cálculo', valor: String(f.calc_id), icono: 'bi-hash' },
       {
         etiqueta: 'Hojas de datos',
         valor: hojasTexto,
@@ -285,6 +414,11 @@ export class Listcalinc implements OnInit {
         etiqueta: 'Distribución',
         valor: f.incertidumbre?.distribution ?? '—',
         icono: 'bi-bar-chart',
+      },
+      {
+        etiqueta: 'Unidad',
+        valor: f.calUncertainty.unit ?? '—',
+        icono: 'bi-rulers',
       },
       {
         etiqueta: 'Valor de incertidumbre',
@@ -330,38 +464,7 @@ export class Listcalinc implements OnInit {
     );
     if (!ok) return;
 
-    this.obsoletandoIds[fila.calc_id] = true;
-    this.cdr.detectChanges();
-
-    this.incalService
-      .obsoletarCalUncertainty(fila.calc_id)
-      .then((actualizado) => {
-        fila.esObsoleta = true;
-        fila.calUncertainty = {
-          ...fila.calUncertainty,
-          ...(actualizado ?? {}),
-          obsolete: true,
-        };
-
-        if (this.filaSeleccionada?.key === fila.key) {
-          this.camposResumen = this.construirCamposResumen(fila);
-        }
-
-        this.alert.success(
-          `El cálculo #${fila.calc_id} se marcó como obsoleto.`,
-          'Actualizado'
-        );
-      })
-      .catch((err) => {
-        const msg =
-          (err as any)?.error?.message ||
-          'No se pudo marcar el cálculo como obsoleto.';
-        this.alert.error(msg, 'Error al actualizar');
-      })
-      .finally(() => {
-        this.obsoletandoIds[fila.calc_id] = false;
-        this.cdr.detectChanges();
-      });
+    this.ejecutarMarcarObsoleta(fila);
   }
 
   private ejecutarMarcarObsoleta(fila: CalculoHojaRow): void {
@@ -427,6 +530,7 @@ export class Listcalinc implements OnInit {
     this.camposResumen = [];
     this.keyExpandida = null;
     this.filaSeleccionada = null;
+    this.pagina = 1;
     this.cargarDatos();
   }
 
@@ -449,9 +553,5 @@ export class Listcalinc implements OnInit {
       month: '2-digit',
       year: 'numeric',
     });
-  }
-
-  trackByKey(_: number, item: CalculoHojaRow): string {
-    return item.key;
   }
 }

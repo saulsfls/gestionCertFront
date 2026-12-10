@@ -1,40 +1,98 @@
 <div class="container-fluid py-4">
 
+  <!-- ===================== FILTROS ===================== -->
   <div class="card shadow-sm mb-4">
     <div class="card-body">
-      <div class="row g-3 align-items-center">
-        <div class="col-md-8">
-          <label class="form-label fw-bold small text-secondary">
-            <i class="bi bi-search me-1"></i>Buscar cálculo de incertidumbre
+      <div class="row g-2 align-items-end">
+
+        <!-- Búsqueda -->
+        <div class="col-12 col-md-4">
+          <label class="form-label small fw-bold text-secondary mb-1">
+            <i class="bi bi-search me-1"></i>Buscar
           </label>
-          <input
-            type="text"
-            class="form-control"
-            placeholder="Buscar por ID cálculo, ID hoja, Equipment ID, PT, clave o nombre de incertidumbre..."
-            [(ngModel)]="textoBusqueda"
-          />
+          <input type="text"
+                 class="form-control form-control-sm"
+                 placeholder="ID, hoja, equipo, PT, incertidumbre, unidad…"
+                 [(ngModel)]="textoBusqueda"
+                 (ngModelChange)="onFiltroChange()">
         </div>
-        <div class="col-md-4">
-          <label class="form-label fw-bold small text-secondary">
-            <i class="bi bi-funnel me-1"></i>Filtrar por vínculo
+
+        <!-- Unidad -->
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-bold text-secondary mb-1">
+            <i class="bi bi-rulers me-1"></i>Unidad
           </label>
-          <select class="form-select" [(ngModel)]="filtroTipo">
-            <option value="todos">Todos los cálculos</option>
-            <option value="con-hoja">Solo con hoja de datos</option>
-            <option value="sin-hoja">Solo sin hoja</option>
+          <select class="form-select form-select-sm"
+                  [(ngModel)]="filtroTipo"
+                  (ngModelChange)="onFiltroChange()">
+            <option value="todas">Todas</option>
+            <option value="porcentaje">%</option>
+            <option value="unidades">Unidades reales</option>
           </select>
         </div>
+
+        <!-- Equipo -->
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-bold text-secondary mb-1">
+            <i class="bi bi-cpu me-1"></i>Equipo
+          </label>
+          <select class="form-select form-select-sm"
+                  [(ngModel)]="filtroEquipo"
+                  (ngModelChange)="onFiltroChange()">
+            <option value="">Todos</option>
+            <option *ngFor="let e of equiposDisponibles" [value]="e.key">{{ e.label }}</option>
+          </select>
+        </div>
+
+        <!-- PT -->
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-bold text-secondary mb-1">
+            <i class="bi bi-journal-code me-1"></i>PT
+          </label>
+          <select class="form-select form-select-sm"
+                  [(ngModel)]="filtroPt"
+                  (ngModelChange)="onFiltroChange()">
+            <option value="">Todos</option>
+            <option *ngFor="let p of ptsDisponibles" [value]="p.key">{{ p.label }}</option>
+          </select>
+        </div>
+
+        <!-- Incertidumbre -->
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-bold text-secondary mb-1">
+            <i class="bi bi-tag me-1"></i>Incertidumbre
+          </label>
+          <select class="form-select form-select-sm"
+                  [(ngModel)]="filtroIncertidumbre"
+                  (ngModelChange)="onFiltroChange()">
+            <option value="">Todas</option>
+            <option *ngFor="let i of incertidumbresDisponibles" [value]="i.key">{{ i.label }}</option>
+          </select>
+        </div>
+
+      </div>
+
+      <div class="d-flex justify-content-between align-items-center mt-2 small text-muted flex-wrap gap-1">
+        <span>
+          <i class="bi bi-funnel me-1"></i>
+          {{ filasFiltradas.length }} de {{ filas.length }} cálculo(s)
+          <span *ngIf="resumenFiltros"> · {{ resumenFiltros }}</span>
+        </span>
+        <button type="button" class="btn btn-sm btn-outline-secondary"
+                (click)="limpiarFiltros()"
+                [disabled]="!textoBusqueda && filtroTipo === 'todas' && !filtroEquipo && !filtroPt && !filtroIncertidumbre">
+          <i class="bi bi-x-circle me-1"></i>Limpiar filtros
+        </button>
       </div>
     </div>
   </div>
 
+  <!-- ===================== ACCIONES ===================== -->
   <div class="d-flex justify-content-end mb-4 gap-2">
-    <button
-      type="button"
-      class="btn btn-outline-secondary shadow-sm px-3"
-      (click)="recargar()"
-      [disabled]="cargando"
-    >
+    <button type="button"
+            class="btn btn-outline-secondary shadow-sm px-3"
+            (click)="recargar()"
+            [disabled]="cargando">
       <i class="bi bi-arrow-clockwise me-1"></i>Recargar
     </button>
   </div>
@@ -50,23 +108,24 @@
     <p class="text-muted mt-2 small">Cargando cálculos e incertidumbres...</p>
   </div>
 
+  <!-- ===================== TABLA ===================== -->
   <div class="card shadow-sm" *ngIf="!cargando">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0 tabla-calculos">
         <thead class="table-dark">
           <tr>
             <th style="width: 80px;">ID</th>
-           <!-- <th style="width: 150px;">
-              <i class="bi bi-file-earmark-spreadsheet me-1"></i>Hojas
-            </th>-->
             <th style="width: 130px;">
               <i class="bi bi-cpu me-1"></i>Equipo
             </th>
             <th style="width: 120px;">
-              <i class="bi bi-geo-alt me-1"></i>PT
+              <i class="bi bi-journal-code me-1"></i>PT
             </th>
             <th>
               <i class="bi bi-tag me-1"></i>Descripción de Incertidumbre
+            </th>
+            <th style="width: 120px;">
+              <i class="bi bi-rulers me-1"></i>Unidad
             </th>
             <th style="width: 140px;" class="text-end">
               <i class="bi bi-graph-up-arrow me-1"></i>Valor
@@ -77,42 +136,16 @@
           </tr>
         </thead>
         <tbody>
-          <ng-container *ngFor="let fila of filasFiltradas; trackBy: trackByKey">
+          <ng-container *ngFor="let fila of filasPaginadas; trackBy: trackByKey">
 
-            <tr
-              class="align-middle"
-              style="cursor: pointer;"
-              (click)="toggleDetalle(fila.key, fila)"
-            >
+            <tr class="align-middle"
+                style="cursor: pointer;"
+                (click)="toggleDetalle(fila.key, fila)">
               <td class="fw-bold text-primary">{{ fila.calc_id }}</td>
 
-              <!--<td>
-                <ng-container *ngIf="fila.data_sheet_ids.length > 0; else sinHojaBadge">
-                  <span
-                    *ngFor="let hojaId of fila.data_sheet_ids"
-                    class="badge me-1"
-                    [ngClass]="fila.esObsoleta ? 'bg-danger text-white' : 'bg-success text-white'"
-                    [title]="fila.esObsoleta ? 'Cálculo obsoleto' : 'Cálculo vigente'"
-                  >
-                    <i class="bi bi-file-earmark-spreadsheet me-1"></i>{{ hojaId }}
-                  </span>
-                </ng-container>
-                <ng-template #sinHojaBadge>
-                  <span
-                    class="badge"
-                    [ngClass]="fila.esObsoleta ? 'bg-danger-subtle text-danger border border-danger' : 'bg-success-subtle text-success border border-success'"
-                    [title]="fila.esObsoleta ? 'Sin hoja — Obsoleto' : 'Sin hoja — Vigente'"
-                  >
-                    —
-                  </span>
-                </ng-template>
-              </td>-->
-
               <td class="fw-bold">
-                <span
-                  class="d-inline-block text-truncate w-100"
-                  [title]="fila.calUncertainty.equipment_id || fila.hoja?.equipment_id || 'Sin equipo'"
-                >
+                <span class="d-inline-block text-truncate w-100"
+                      [title]="fila.calUncertainty.equipment_id || fila.hoja?.equipment_id || 'Sin equipo'">
                   {{ fila.calUncertainty.equipment_id || fila.hoja?.equipment_id || '—' }}
                 </span>
               </td>
@@ -131,34 +164,38 @@
                 </div>
               </td>
 
+              <!-- NUEVA COLUMNA: Unidad -->
+              <td>
+                <span class="badge"
+                      [ngClass]="fila.calUncertainty.unit === '%' ? 'bg-primary text-white' : 'bg-dark text-white'">
+
+                  {{ fila.calUncertainty.unit || '—' }}
+                </span>
+              </td>
+
               <td class="text-end font-monospace">
                 {{ formatearNumero(fila.uncertainty) }}
               </td>
 
               <td class="text-center">
                 <div class="btn-group btn-group-sm">
-                  <button
-                    type="button"
-                    class="btn"
-                    [ngClass]="keyExpandida === fila.key ? 'btn-secondary' : 'btn-outline-primary'"
-                    (click)="$event.stopPropagation(); toggleDetalle(fila.key, fila)"
-                  >
-                    <i
-                      class="bi me-1"
-                      [ngClass]="keyExpandida === fila.key ? 'bi-chevron-up' : 'bi-chevron-down'"
-                    ></i>
+                  <button type="button"
+                          class="btn"
+                          [ngClass]="keyExpandida === fila.key ? 'btn-secondary' : 'btn-outline-primary'"
+                          (click)="$event.stopPropagation(); toggleDetalle(fila.key, fila)">
+                    <i class="bi me-1"
+                       [ngClass]="keyExpandida === fila.key ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
                     {{ keyExpandida === fila.key ? 'Ocultar' : 'Detalle' }}
                   </button>
                 </div>
               </td>
             </tr>
 
+            <!-- ===================== DETALLE ===================== -->
             <tr *ngIf="keyExpandida === fila.key" class="table-light">
               <td colspan="7" class="p-4">
                 <div class="card border-secondary shadow-sm">
-                  <div
-                    class="card-header bg-dark text-white d-flex justify-content-between align-items-center"
-                  >
+                  <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
                     <span class="fw-bold">
                       <i class="bi bi-file-earmark-check me-1"></i>
                       Resumen del cálculo con ID: {{ fila.calc_id }}
@@ -172,10 +209,8 @@
                     <div class="row g-3">
                       <div class="col-md-6">
                         <ul class="list-group list-group-flush">
-                          <li
-                            class="list-group-item d-flex justify-content-between"
-                            *ngFor="let campo of camposResumen.slice(0, 5)"
-                          >
+                          <li class="list-group-item d-flex justify-content-between"
+                              *ngFor="let campo of camposResumen.slice(0, 5)">
                             <strong>
                               <i class="bi {{ campo.icono }} me-1 text-secondary"></i>
                               {{ campo.etiqueta }}
@@ -186,10 +221,8 @@
                       </div>
                       <div class="col-md-6">
                         <ul class="list-group list-group-flush">
-                          <li
-                            class="list-group-item d-flex justify-content-between"
-                            *ngFor="let campo of camposResumen.slice(5, 10)"
-                          >
+                          <li class="list-group-item d-flex justify-content-between"
+                              *ngFor="let campo of camposResumen.slice(5, 10)">
                             <strong>
                               <i class="bi {{ campo.icono }} me-1 text-secondary"></i>
                               {{ campo.etiqueta }}
@@ -202,20 +235,16 @@
 
                     <div class="mt-4">
                       <div class="card border-light-subtle bg-white shadow-sm">
-                        <div
-                          class="card-header bg-light d-flex justify-content-between align-items-center py-2 px-3"
-                          style="cursor: pointer;"
-                          (click)="hojasColapsadas[fila.key] = !hojasColapsadas[fila.key]"
-                        >
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center py-2 px-3"
+                             style="cursor: pointer;"
+                             (click)="hojasColapsadas[fila.key] = !hojasColapsadas[fila.key]">
                           <span class="fw-semibold small text-dark">
                             <i class="bi bi-files me-1 text-primary"></i>
                             Hojas de datos vinculadas ({{ fila.data_sheet_ids.length }})
                           </span>
                           <span class="small text-muted">
-                            <i
-                              class="bi"
-                              [ngClass]="hojasColapsadas[fila.key] ? 'bi-chevron-down' : 'bi-chevron-up'"
-                            ></i>
+                            <i class="bi"
+                               [ngClass]="hojasColapsadas[fila.key] ? 'bi-chevron-down' : 'bi-chevron-up'"></i>
                           </span>
                         </div>
 
@@ -223,44 +252,34 @@
                           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 border-bottom bg-body-tertiary">
                             <span class="small text-muted">
                               Incertidumbre ID: <strong class="text-dark">{{ fila.u_id }}</strong>
-                              <span
-                                class="badge ms-2"
-                                [ngClass]="fila.esObsoleta ? 'bg-danger' : 'bg-success'"
-                              >
+                              <span class="badge ms-2"
+                                    [ngClass]="fila.esObsoleta ? 'bg-danger' : 'bg-success'">
                                 {{ fila.esObsoleta ? 'Obsoleto' : 'Vigente' }}
                               </span>
                             </span>
                             <div class="d-flex gap-2">
-                              <button
-                                type="button"
-                                class="btn btn-sm btn-outline-danger"
-                                [disabled]="fila.esObsoleta || obsoletandoIds[fila.calc_id]"
-                                (click)="$event.stopPropagation(); marcarComoObsoleta(fila)"
-                                [title]="fila.esObsoleta ? 'Ya está obsoleto' : 'Marcar cálculo #' + fila.calc_id + ' como obsoleto'"
-                              >
+                              <button type="button"
+                                      class="btn btn-sm btn-outline-danger"
+                                      [disabled]="fila.esObsoleta || obsoletandoIds[fila.calc_id]"
+                                      (click)="$event.stopPropagation(); marcarComoObsoleta(fila)"
+                                      [title]="fila.esObsoleta ? 'Ya está obsoleto' : 'Marcar cálculo #' + fila.calc_id + ' como obsoleto'">
                                 <i class="bi bi-archive me-1"></i>
                                 {{ obsoletandoIds[fila.calc_id] ? 'Actualizando...' : (fila.esObsoleta ? 'Obsoleto' : 'Marcar obsoleto') }}
                               </button>
                             </div>
                           </div>
 
-                          <div
-                            *ngIf="fila.hojas.length > 0; else sinHojasColapsable"
-                            class="list-group list-group-flush"
-                          >
-                            <div
-                              *ngFor="let hoja of fila.hojas"
-                              class="list-group-item d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 py-2 px-3"
-                            >
+                          <div *ngIf="fila.hojas.length > 0; else sinHojasColapsable"
+                               class="list-group list-group-flush">
+                            <div *ngFor="let hoja of fila.hojas"
+                                 class="list-group-item d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 py-2 px-3">
                               <div>
-                                <a
-                                  [routerLink]="['/hoja-datos-view', hoja.id]"
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  class="link-primary fw-semibold text-decoration-none"
-                                  [title]="'Abrir hoja de datos #' + hoja.id"
-                                  (click)="$event.stopPropagation()"
->
+                                <a [routerLink]="['/hoja-datos-view', hoja.id]"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="link-primary fw-semibold text-decoration-none"
+                                   [title]="'Abrir hoja de datos #' + hoja.id"
+                                   (click)="$event.stopPropagation()">
                                   <i class="bi bi-box-arrow-up-right me-1"></i>
                                   Hoja #{{ hoja.id }}
                                 </a>
@@ -301,7 +320,7 @@
             </tr>
           </ng-container>
 
-          <tr *ngIf="filasFiltradas.length === 0 && !cargando">
+          <tr *ngIf="filasPaginadas.length === 0 && !cargando">
             <td colspan="7" class="text-center py-4 text-muted">
               <i class="bi bi-search me-1"></i>
               No se encontraron cálculos de incertidumbre con los criterios seleccionados.
@@ -309,6 +328,34 @@
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- ===================== PAGINACIÓN ===================== -->
+    <div class="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2 small">
+      <span class="text-muted">
+        Página {{ pagina }} de {{ totalPaginas }} · {{ filasFiltradas.length }} resultado(s)
+      </span>
+      <div class="d-flex gap-1 align-items-center">
+        <button class="btn btn-sm btn-outline-secondary"
+                (click)="anterior()"
+                [disabled]="pagina <= 1">
+          <i class="bi bi-chevron-left"></i>
+        </button>
+        <button class="btn btn-sm btn-outline-secondary"
+                (click)="siguiente()"
+                [disabled]="pagina >= totalPaginas">
+          <i class="bi bi-chevron-right"></i>
+        </button>
+        <select class="form-select form-select-sm ms-2"
+                style="width: auto;"
+                [(ngModel)]="tamanoPagina"
+                (ngModelChange)="onFiltroChange()">
+          <option [ngValue]="25">25 / pág.</option>
+          <option [ngValue]="50">50 / pág.</option>
+          <option [ngValue]="100">100 / pág.</option>
+          <option [ngValue]="200">200 / pág.</option>
+        </select>
+      </div>
     </div>
   </div>
 </div>

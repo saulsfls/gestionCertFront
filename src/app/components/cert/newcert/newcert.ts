@@ -13,7 +13,7 @@ import { CertService } from '../../../services/database/home/cert.service';
 import { ImageService } from '../../../services/database/external/image.service';
 import { AlertService } from '../../../services/core/alert.service';
 import { PtService } from '../../../services/database/external/pt.service';
-import { EquipmentService, PatronCruzado } from '../../../services/database/external/equipment.service';
+//import { EquipmentService, PatronCruzado } from '../../../services/database/external/equipment.service';
 import {
   ImageCropperComponent,
   ImageCroppedEvent,
@@ -21,6 +21,7 @@ import {
 } from 'ngx-image-cropper';
 import { AuthService } from '../../../services/auth/auth.service';
 import { CatalogoService } from '../../../services/database/home/catalogo.service';
+import { EquipmentService, PatronCatalogoItem } from '../../../services/database/external/equipment.service';
 
 export type DireccionTab = 'horizontal' | 'vertical';
 export type JsonPrimitiveType = 'string' | 'number' | 'boolean';
@@ -43,13 +44,13 @@ interface MultiImageItem {
   nombre: string;
 }
 
-interface PatronOption {
+/*interface PatronOption {
   id: string;
   name: string;
   pts: string[];
   calibration_date?: string;
   months_calibration?: number;
-}
+}*/
 
 interface DraftPayload {
   certificado: Certificado;
@@ -77,10 +78,9 @@ export class Newcert implements OnInit {
   isBrowser: boolean = isPlatformBrowser(this.platformId);
 
   // ========== PATRONES ==========
-  patrones: PatronOption[] = [];
+  patrones: PatronCatalogoItem[] = [];
+  patronSeleccionado: PatronCatalogoItem | null = null;
   cargandoPatrones: boolean = false;
-  patronSeleccionado: PatronOption | null = null;
-
   // ========== CATÁLOGO DE PT ==========
   private ptDescripcionPorId = new Map<string, string>();
 
@@ -179,15 +179,16 @@ export class Newcert implements OnInit {
             const desc = String(pt?.description ?? pt?.name ?? pt?.descripcion ?? '').trim();
             this.ptDescripcionPorId.set(id, desc || id);
           }
-          this.equipmentService.getPatronesCruzados().subscribe({
-            next: (patronesCruzados: PatronCruzado[]) => {
-              this.patrones = this.agruparPatronesPorId(patronesCruzados);
+
+          this.equipmentService.getCatalogoPatrones().subscribe({
+            next: (items: PatronCatalogoItem[]) => {
+              this.patrones = items;
               this.cargandoPatrones = false;
               this.cdr.detectChanges();
               resolve();
             },
             error: (err) => {
-              console.error('Error cargando patrones cruzados:', err);
+              console.error('Error cargando catálogo de patrones:', err);
               this.cargandoPatrones = false;
               this.alert.error('No se pudieron cargar los patrones.', 'Error de carga');
               this.cdr.detectChanges();
@@ -197,9 +198,9 @@ export class Newcert implements OnInit {
         },
         error: (err) => {
           console.error('Error cargando catálogo PT:', err);
-          this.equipmentService.getPatronesCruzados().subscribe({
-            next: (patronesCruzados: PatronCruzado[]) => {
-              this.patrones = this.agruparPatronesPorId(patronesCruzados);
+          this.equipmentService.getCatalogoPatrones().subscribe({
+            next: (items) => {
+              this.patrones = items;
               this.cargandoPatrones = false;
               this.cdr.detectChanges();
               resolve();
@@ -412,76 +413,6 @@ export class Newcert implements OnInit {
         this.alert.error('No se pudo cargar el catálogo de títulos/unidades.', 'Catálogo');
       }
     });
-  }
-
-  cargarPatrones(): void {
-    this.cargandoPatrones = true;
-
-    this.ptService.obtenerPt().subscribe({
-      next: (ptRaw: any[]) => {
-        this.ptDescripcionPorId.clear();
-        for (const pt of ptRaw ?? []) {
-          const id = String(pt?.id ?? pt?.pt ?? '').trim();
-          if (!id) continue;
-          const desc = String(pt?.description ?? pt?.name ?? pt?.descripcion ?? '').trim();
-          this.ptDescripcionPorId.set(id, desc || id);
-        }
-        this.cargarPatronesCruzados();
-      },
-      error: (err) => {
-        console.error('Error cargando catálogo PT:', err);
-        this.cargarPatronesCruzados();
-      }
-    });
-  }
-
-  private cargarPatronesCruzados(): void {
-    this.equipmentService.getPatronesCruzados().subscribe({
-      next: (patronesCruzados: PatronCruzado[]) => {
-        this.patrones = this.agruparPatronesPorId(patronesCruzados);
-        this.cargandoPatrones = false;
-        this.resolverPatronDesdeCertificado();
-        this.cdr.detectChanges();
-      },
-      error: (err) => {
-        console.error('Error cargando patrones:', err);
-        this.cargandoPatrones = false;
-        this.alert.error('No se pudieron cargar los patrones.', 'Error de carga');
-        this.cdr.detectChanges();
-      }
-    });
-  }
-
-  private agruparPatronesPorId(patronesCruzados: PatronCruzado[]): PatronOption[] {
-    const mapa = new Map<string, { name: string; pts: Set<string>; calDate?: string; months?: number }>();
-
-    for (const p of patronesCruzados) {
-      const id = String(p.id || '').trim();
-      if (!id) continue;
-
-      if (!mapa.has(id)) {
-        mapa.set(id, {
-          name: p.name || id,
-          pts: new Set<string>(),
-          calDate: p.calibration_date,
-          months: p.months_calibration
-        });
-      }
-
-      if (p.pt) {
-        mapa.get(id)!.pts.add(String(p.pt).trim());
-      }
-    }
-
-    return Array.from(mapa.entries())
-      .map(([id, v]) => ({
-        id,
-        name: v.name,
-        pts: Array.from(v.pts).sort((a, b) => a.localeCompare(b, 'es')),
-        calibration_date: v.calDate,
-        months_calibration: v.months
-      }))
-      .sort((a, b) => a.id.localeCompare(b.id, 'es'));
   }
 
   descripcionPt(ptId: string): string {

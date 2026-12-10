@@ -6,30 +6,20 @@ export interface UncertaintyOutput {
 
 // --- Entradas y Salidas de Deriva ---
 export interface DerivaInput {
-  /** Errores relativos de certificados, del más antiguo al más reciente. */
   errores: number[];
-  /** Días entre calibraciones consecutivas, del más antiguo al más reciente. */
   tiempoIntermedio: number[];
-  /** Intervalo de calibración en meses. */
   intervaloCalibracion: number;
 }
 export type DerivaOutput = UncertaintyOutput;
 
 // --- Entradas y Salidas de Repetibilidad ---
 export interface RepetibilidadInput {
-  datos?: number[][];
-  columnas?: number[][];
-  porcentaje?: boolean;
-  referencia?: number;
+  /** Errores ya calculados por operador (una fila/columna por operador) */
+  erroresPorOperador: number[][];
 }
-export type RepetibilidadOutput = UncertaintyOutput;
 
-// --- Entradas y Salidas de Reproducibilidad ---
 export interface ReproducibilidadInput {
-  datos?: number[][];
-  columnas?: number[][];
-  porcentaje?: boolean;
-  referencia?: number;
+  erroresPorOperador: number[][];
 }
 
 export type ReproducibilidadOutput = UncertaintyOutput;

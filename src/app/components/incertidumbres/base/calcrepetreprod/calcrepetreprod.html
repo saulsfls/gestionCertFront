@@ -18,14 +18,14 @@
             >
               <option value="">-- Selecciona un equipo --</option>
               <option *ngFor="let eq of equipmentIds" [value]="eq.id">
-                {{ eq.label }}
+                {{ eq.id }} --- {{ eq.nombre }}
               </option>
             </select>
         </div>
 
         <div class="col-12 col-md-3">
           <label class="form-label fw-bold small text-secondary mb-1">
-            <i class="bi bi-journal-code me-1"></i>Procedimiento tecnico (PT)
+            <i class="bi bi-journal-code me-1"></i>Procedimiento técnico (PT)
           </label>
           <select class="form-select form-select-sm"
                   [(ngModel)]="selectedPt"
@@ -81,6 +81,17 @@
     <p class="mb-0">Selecciona un equipo para comenzar.</p>
   </div>
 
+  <!-- ===================== SIN HOJAS ===================== -->
+  <div *ngIf="!cargandoTablas && sinHojasParaPt" class="alert alert-warning shadow-sm d-flex align-items-center">
+    <i class="bi bi-exclamation-triangle-fill me-2 fs-4"></i>
+    <div>
+      <div class="fw-bold">Sin hojas de datos</div>
+      <div class="small">
+        El equipo seleccionado no tiene hojas de datos registradas para el PT
+        <strong>{{ selectedPt || '—' }}</strong>.
+      </div>
+    </div>
+  </div>
 
   <!-- ===================== LOADER ===================== -->
   <div *ngIf="cargandoTablas" class="text-center py-5">
@@ -90,7 +101,7 @@
     <p class="text-muted mt-2 small">Cargando hojas de datos...</p>
   </div>
 
-  <!-- ===================== TABLAS ===================== -->
+  <!-- ===================== TABLAS DE SELECCIÓN ===================== -->
   <div *ngIf="tablas.length > 0" class="card shadow-sm mb-4">
     <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <span class="fw-bold">
@@ -108,18 +119,20 @@
     <div class="card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover table-bordered align-middle mb-0">
-         <thead class="table-dark">
+          <thead class="table-dark">
             <tr>
               <th style="width: 44px;" class="text-center">
                 <i class="bi bi-check2-square"></i>
               </th>
               <th style="width: 44px;">#</th>
               <th><i class="bi bi-file-earmark-spreadsheet me-1"></i>Hoja ID</th>
-              <th><i class="bi bi-calendar3 me-1"></i>Fecha hoja</th>
+              <th><i class="bi bi-calendar3 me-1"></i>Fecha</th>
+              <th><i class="bi bi-person-badge me-1"></i>User</th>
               <th><i class="bi bi-key me-1"></i>Clave U</th>
               <th><i class="bi bi-bullseye me-1"></i>Ref.</th>
               <th><i class="bi bi-rulers me-1"></i>Unidad</th>
-              <th><i class="bi bi-list-columns-reverse me-1"></i>Columna de lecturas</th>
+              <th><i class="bi bi-rulers me-1"></i>Medida (dut)</th>
+              <th><i class="bi bi-bullseye me-1"></i>Referencia (ref)</th>
               <th class="text-center"><i class="bi bi-list-ol me-1"></i>Filas</th>
             </tr>
           </thead>
@@ -139,12 +152,28 @@
                 </span>
               </td>
               <td class="small text-nowrap">{{ t.fechaHoja || '—' }}</td>
+              <td class="small text-nowrap">
+                <span class="badge bg-light text-dark border">
+                  <i class="bi bi-person me-1"></i>{{ t.createdBy || '—' }}
+                </span>
+              </td>
               <td class="small">{{ t.clave_u || '—' }}</td>
               <td class="text-nowrap fw-semibold">{{ t.ref_value }}</td>
               <td>{{ t.unit || '—' }}</td>
               <td>
                 <select class="form-select form-select-sm"
-                        [(ngModel)]="selecciones[i].columnaLecturaKey"
+                        [(ngModel)]="selecciones[i].columnaMedidaKey"
+                        (ngModelChange)="onColumnaChange()"
+                        [disabled]="!selecciones[i]?.seleccionada">
+                  <option *ngFor="let c of t.columns" [value]="c.key">
+                    {{ c.label || c.key }}
+                    <ng-container *ngIf="c.unit"> ({{ c.unit }})</ng-container>
+                  </option>
+                </select>
+              </td>
+              <td>
+                <select class="form-select form-select-sm"
+                        [(ngModel)]="selecciones[i].columnaReferenciaKey"
                         (ngModelChange)="onColumnaChange()"
                         [disabled]="!selecciones[i]?.seleccionada">
                   <option *ngFor="let c of t.columns" [value]="c.key">
@@ -207,106 +236,163 @@
 
     <div class="card-body">
 
-      <!-- Aviso de longitudes distintas (solo informativo, ya no bloquea) -->
+      <!-- Aviso de longitudes distintas -->
       <div *ngIf="resultado.mensaje" class="alert alert-warning shadow-sm py-2 px-3 small mb-3">
         <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ resultado.mensaje }}
       </div>
 
-      <!-- Resumen -->
+      <!-- Resumen del cálculo -->
+      <h6 class="fw-bold mt-2 mb-2">
+        <i class="bi bi-clipboard-data me-1"></i>Resumen del cálculo
+      </h6>
       <div class="row g-3 mb-3">
         <div class="col-6 col-md-3">
           <div class="border rounded p-3 text-center bg-light">
-            <div class="small text-muted">
-              <i class="bi bi-table me-1"></i>Tablas
-            </div>
+            <div class="small text-muted"><i class="bi bi-table me-1"></i>Tablas</div>
             <div class="fw-bold fs-5">{{ resultado.nTablas }}</div>
           </div>
         </div>
         <div class="col-6 col-md-3">
           <div class="border rounded p-3 text-center bg-light">
-            <div class="small text-muted">
-              <i class="bi bi-list-ol me-1"></i>n por columna
-            </div>
+            <div class="small text-muted"><i class="bi bi-list-ol me-1"></i>n por columna</div>
             <div class="fw-bold fs-6">{{ resultado.nPorColumna.join(' / ') }}</div>
           </div>
         </div>
         <div class="col-6 col-md-3">
           <div class="border rounded p-3 text-center bg-light"
                [class.border-warning]="resultado.longitudesDistintas">
-            <div class="small text-muted">
-              <i class="bi bi-arrows-expand me-1"></i>n mínimo / máximo
-            </div>
+            <div class="small text-muted"><i class="bi bi-arrows-expand me-1"></i>n mínimo / máximo</div>
             <div class="fw-bold fs-5">{{ resultado.nMin }} / {{ resultado.nMax }}</div>
           </div>
         </div>
         <div class="col-6 col-md-3">
           <div class="border rounded p-3 text-center bg-light">
-            <div class="small text-muted">
-              <i class="bi bi-rulers me-1"></i>Unidad
-            </div>
+            <div class="small text-muted"><i class="bi bi-rulers me-1"></i>Unidad</div>
             <div class="fw-bold fs-5">{{ resultado.unit || '—' }}</div>
           </div>
         </div>
       </div>
 
-      <!-- Incertidumbres -->
+      <!-- Incertidumbres: Repetibilidad -->
+      <h6 class="fw-bold mt-4 mb-2"><i class="bi bi-arrow-repeat me-1"></i>Repetibilidad</h6>
       <div class="row g-3 mb-3">
         <div class="col-12 col-md-6">
           <div class="border rounded p-3 bg-info bg-opacity-10 border-info">
             <div class="small text-muted">
-              <i class="bi bi-arrow-repeat me-1"></i>Repetibilidad (u<sub>rep</sub>)
+              <i class="bi bi-rulers me-1"></i>u<sub>rep,abs</sub>
+              <span class="badge bg-secondary ms-1">{{ resultado.unit || 'unidad' }}</span>
+            </div>
+            <div class="fw-bold fs-4">{{ fmt4(resultado.repAbs.uncertainty) }}</div>
+            <div class="small text-muted">
+              <i class="bi bi-diagram-3 me-1"></i>
+              Grados de libertad: {{ fmt4(resultado.repAbs.dof) }}
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-md-6">
+          <div class="border rounded p-3 bg-info bg-opacity-10 border-info">
+            <div class="small text-muted">
+              <i class="bi bi-percent me-1"></i>u<sub>rep,pct</sub>
+              <span class="badge bg-secondary ms-1">%</span>
             </div>
             <div class="fw-bold fs-4">
-              {{ fmt4(resultado.rep?.uncertainty) }}
+              {{ fmt4(resultado.repPct.uncertainty) }} <small class="text-muted">%</small>
             </div>
             <div class="small text-muted">
               <i class="bi bi-diagram-3 me-1"></i>
-              Grados de libertad: {{ resultado.rep?.dof != null ? fmt4(resultado.rep.dof) : '—' }}
+              Grados de libertad: {{ fmt4(resultado.repPct.dof) }}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Incertidumbres: Reproducibilidad -->
+      <h6 class="fw-bold mt-4 mb-2"><i class="bi bi-people me-1"></i>Reproducibilidad</h6>
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-md-6">
+          <div class="border rounded p-3 bg-warning bg-opacity-10 border-warning">
+            <div class="small text-muted">
+              <i class="bi bi-rulers me-1"></i>u<sub>reprod,abs</sub>
+              <span class="badge bg-secondary ms-1">{{ resultado.unit || 'unidad' }}</span>
+            </div>
+            <div class="fw-bold fs-4">{{ fmt4(resultado.reprodAbs.uncertainty) }}</div>
+            <div class="small text-muted">
+              <i class="bi bi-diagram-3 me-1"></i>
+              Grados de libertad: {{ fmt4(resultado.reprodAbs.dof) }}
             </div>
           </div>
         </div>
         <div class="col-12 col-md-6">
           <div class="border rounded p-3 bg-warning bg-opacity-10 border-warning">
             <div class="small text-muted">
-              <i class="bi bi-people me-1"></i>Reproducibilidad (u<sub>reprod</sub>)
+              <i class="bi bi-percent me-1"></i>u<sub>reprod,pct</sub>
+              <span class="badge bg-secondary ms-1">%</span>
             </div>
             <div class="fw-bold fs-4">
-              {{ fmt4(resultado.reprod?.uncertainty) }}
+              {{ fmt4(resultado.reprodPct.uncertainty) }} <small class="text-muted">%</small>
             </div>
             <div class="small text-muted">
               <i class="bi bi-diagram-3 me-1"></i>
-              Grados de libertad: {{ resultado.reprod?.dof != null ? fmt4(resultado.reprod.dof) : '—' }}
+              Grados de libertad: {{ fmt4(resultado.reprodPct.dof) }}
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Columnas usadas (no rectangular) -->
-      <h6 class="fw-bold mt-4 mb-2">
-        <i class="bi bi-grid-3x3-gap me-1"></i>Columnas usadas en el cálculo
+      <!-- ===================== DATOS POR HOJA (2 por fila) ===================== -->
+      <h6 class="fw-bold mt-4 mb-3">
+        <i class="bi bi-table me-1"></i>Datos por hoja
+        <span class="badge bg-secondary ms-1">{{ resultado.datosPorOperador.length }} hoja(s)</span>
       </h6>
-      <div class="table-responsive">
-        <table class="table table-hover table-bordered align-middle mb-0 small">
-          <thead class="table-dark">
-            <tr>
-              <th style="width: 60px;" class="text-center">
-                <i class="bi bi-list-ol"></i> Fila
-              </th>
-              <th *ngFor="let et of resultado.etiquetasColumnas">
-                <i class="bi bi-file-earmark-spreadsheet me-1"></i>{{ et }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let f of filasParaTabla(resultado); let i = index">
-              <td class="text-muted text-center">{{ i + 1 }}</td>
-              <td *ngFor="let col of resultado.columnas">
-                {{ i < col.length ? fmt4(col[i]) : '—' }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+
+      <div class="row g-3">
+        <div class="col-12 col-md-6" *ngFor="let d of resultado.datosPorOperador; let idx = index">
+          <div class="card shadow-sm h-100 border-secondary">
+            <div class="card-header bg-secondary bg-opacity-10 py-2">
+              <div class="d-flex justify-content-between align-items-start flex-wrap gap-1">
+                <div class="fw-bold small">
+                  <i class="bi bi-file-earmark-spreadsheet me-1"></i>{{ d.etiqueta }}
+                </div>
+                <span class="badge bg-light text-dark border small">
+                  <i class="bi bi-person me-1"></i>{{ d.usuario || '—' }}
+                </span>
+              </div>
+              <div class="small text-muted mt-1">
+                <i class="bi bi-rulers me-1"></i>medida: {{ d.columnaMedidaKey }}
+                &nbsp;·&nbsp;
+                <i class="bi bi-bullseye me-1"></i>ref: {{ d.columnaReferenciaKey }}
+                &nbsp;·&nbsp;
+                n = {{ d.dut.length }}
+              </div>
+            </div>
+            <div class="card-body p-0">
+              <div class="table-responsive" style="max-height: 320px; overflow-y: auto;">
+                <table class="table table-sm table-hover table-bordered align-middle mb-0">
+                  <thead class="table-light sticky-top">
+                    <tr>
+                      <th style="width: 50px;" class="text-center">#</th>
+                      <th class="text-end">Medida</th>
+                      <th class="text-end">Ref.</th>
+                      <th class="text-end">Error</th>
+                      <th class="text-end">%</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let _ of d.dut; let i = index">
+                      <td class="text-muted text-center">{{ i + 1 }}</td>
+                      <td class="text-end">{{ fmt4(d.dut[i]) }}</td>
+                      <td class="text-end">{{ fmt4(d.ref[i]) }}</td>
+                      <td class="text-end fw-semibold text-danger">{{ fmt4(d.absolutos[i]) }}</td>
+                      <td class="text-end text-muted">{{ fmt4(d.porcentuales[i]) }}%</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
+
     </div>
   </div>
 

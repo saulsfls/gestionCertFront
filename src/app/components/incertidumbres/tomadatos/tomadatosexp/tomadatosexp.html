@@ -21,7 +21,7 @@
           <option value="">-- Selecciona un patrón --</option>
           @for (p of patrones; track p.id) {
             <option [value]="p.id">
-              {{ p.name }} ({{ p.id }}) — {{ p.pts.length }} PT{{ p.pts.length === 1 ? '' : 's' }}
+              {{ p.id }} --- {{ p.name }}
             </option>
           }
         </select>

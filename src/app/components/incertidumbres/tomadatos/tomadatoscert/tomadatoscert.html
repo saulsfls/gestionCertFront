@@ -6,12 +6,18 @@
       <div class="row g-2 align-items-end">
         <div class="col-6 col-md-3">
           <label class="form-label fw-bold small text-secondary mb-0">Equipo</label>
-          <select class="form-select form-select-sm"
-                  [(ngModel)]="selectedEquipmentId"
-                  (ngModelChange)="onEquipmentChange()">
-            <option value="">— Seleccione un equipo —</option>
-            <option *ngFor="let id of equipmentIds" [value]="id">{{ id }}</option>
-          </select>
+          <!-- Select de EQUIPO (nuevo/ajustado) -->
+        <select class="form-select form-select-sm"
+                [(ngModel)]="selectedEquipmentId"
+                (ngModelChange)="onEquipmentChange()"
+                [disabled]="patronesCatalogo.length === 0 || cargandoPatrones">
+          <option value="">
+            {{ cargandoPatrones ? 'Cargando equipos…' : '— Selecciona un equipo —' }}
+          </option>
+          <option *ngFor="let p of patronesCatalogo" [value]="p.id">
+            {{ p.id }} --- {{ p.name }}
+          </option>
+        </select>
         </div>
         <div class="col-6 col-md-3">
           <label class="form-label fw-bold small text-secondary mb-0">Título</label>

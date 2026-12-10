@@ -43,36 +43,14 @@ export class IncCalService {
     return { uncertainty, dof: DOF_INF };
   }
 
-  // 2. REPETIBILIDAD — ISO 5725-3 & NIST/SEMATECH
+  // 2. REPETIBILIDAD — ISO 5725-3 & NIST/SEMATECH (portado de R)
   calcularRepetibilidad(input: RepetibilidadInput): UncertaintyOutput {
-    const { porcentaje = true, referencia } = input;
+    const columnas = this.limpiarColumnas(input.erroresPorOperador);
 
-    const columnas = this.normalizarColumnas(input);
-
-    if (columnas.length < 2) {
-      throw new Error('Se requieren al menos 2 operadores (columnas)');
-    }
-
-    if (porcentaje) {
-      if (referencia == null) {
-        throw new Error('referencia es obligatoria cuando porcentaje=true');
-      }
-      if (referencia === 0) {
-        throw new Error('referencia no puede ser 0');
-      }
-    }
-
-    const colsProc = porcentaje
-      ? columnas.map(col =>
-          col.map(x => ((x - referencia!) / referencia!) * 100)
-        )
-      : columnas;
-
-    // Pooled SD respetando el n individual de cada columna.
     let sumaPonderada = 0;
     let sumaDof = 0;
 
-    for (const col of colsProc) {
+    for (const col of columnas) {
       const n = col.length;
       if (n < 2) continue;
 
@@ -87,52 +65,29 @@ export class IncCalService {
 
     if (sumaDof === 0) {
       throw new Error(
-        'Cada columna necesita al menos 2 valores para calcular repetibilidad'
+        'Cada operador necesita al menos 2 errores válidos para calcular repetibilidad'
       );
     }
 
-    const varianzaPonderada = sumaPonderada / sumaDof;
-    const uncertainty = Math.sqrt(varianzaPonderada);
-    const dof = sumaDof;
-
-    return { uncertainty, dof };
+    return {
+      uncertainty: Math.sqrt(sumaPonderada / sumaDof),
+      dof: sumaDof,
+    };
   }
 
-  // 3. REPRODUCIBILIDAD — ISO 5725-3 & NIST/SEMATECH
+  // 3. REPRODUCIBILIDAD — ISO 5725-3 & NIST/SEMATECH (portado de R)
   calcularReproducibilidad(input: ReproducibilidadInput): UncertaintyOutput {
-    const { porcentaje = true, referencia } = input;
+    const columnas = this.limpiarColumnas(input.erroresPorOperador);
 
-    const columnas = this.normalizarColumnas(input);
-
-    if (columnas.length < 2) {
-      throw new Error('Se requieren al menos 2 operadores (columnas)');
-    }
-
-    if (porcentaje) {
-      if (referencia == null) {
-        throw new Error('referencia es obligatoria cuando porcentaje=true');
-      }
-      if (referencia === 0) {
-        throw new Error('referencia no puede ser 0');
-      }
-    }
-
-    const colsProc = porcentaje
-      ? columnas.map(col =>
-          col.map(x => ((x - referencia!) / referencia!) * 100)
-        )
-      : columnas;
-
-    // Cada columna con al menos 1 valor aporta su media.
     const medias: number[] = [];
-    for (const col of colsProc) {
+    for (const col of columnas) {
       if (col.length < 1) continue;
       medias.push(this.stats.mean(col));
     }
 
     if (medias.length < 2) {
       throw new Error(
-        'Se requieren al menos 2 columnas con datos para reproducibilidad'
+        'Se requieren al menos 2 operadores con datos para reproducibilidad'
       );
     }
 
@@ -141,12 +96,21 @@ export class IncCalService {
       medias.reduce((acc, m) => acc + (m - mediaGlobal) ** 2, 0) /
       (medias.length - 1);
 
-    const uncertainty = Math.sqrt(varianzaMedias);
-    const dof = medias.length - 1;
-
-    return { uncertainty, dof };
+    return {
+      uncertainty: Math.sqrt(varianzaMedias),
+      dof: medias.length - 1,
+    };
   }
 
+  // Equivalente al lapply(x[!is.na(x)]) del R
+  private limpiarColumnas(columnas: number[][] | undefined): number[][] {
+    if (!columnas?.length) {
+      throw new Error('erroresPorOperador no puede estar vacío');
+    }
+    return columnas.map(col =>
+      (col ?? []).filter(v => Number.isFinite(v))
+    );
+  }
   // 4. ESTABILIDAD — JCGM 100:2008 §4.3.3, §4.3.4
   calcularEstabilidad(input: EstabilidadInput): UncertaintyOutput {
     const { errores } = input;

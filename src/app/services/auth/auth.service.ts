@@ -1,4 +1,3 @@
-// src/app/services/auth/auth.service.ts
 import { Injectable, computed, signal } from '@angular/core';
 
 export interface User {
@@ -35,44 +34,52 @@ export class AuthService {
   readonly isLoggedIn = computed(() => this._user() !== null);
   readonly isUnlocked = this._unlocked.asReadonly();
 
-  // USUARIO (igual que antes)
+  constructor() {
+    this.registerStorageSync();
+  }
+
+  // USUARIO
 
   getUser(): User | null {
     return this._user();
   }
 
   getToken(): string | null {
-    const currentUser = this._user();
-    return currentUser?.espoToken ? currentUser.espoToken : null;
+    const token = this._user()?.espoToken?.trim();
+    return token ? token : null;
   }
 
   hasValidSession(): boolean {
     const stored = this.readUserFromStorage();
     if (stored) {
-      if (stored.id_user !== this._user()?.id_user) {
+      if (!this.isSameUser(stored, this._user())) {
         this._user.set(stored);
       }
       this._unlocked.set(this.hasValidUnlockToken());
       return true;
     }
+
+    if (this._user() !== null) {
+      this._user.set(null);
+    }
+    this._unlocked.set(false);
     return false;
   }
 
   login(): boolean {
-    const stored = this.readUserFromStorage();
-    if (stored) {
-      this._user.set(stored);
-      this._unlocked.set(this.hasValidUnlockToken());
-      return true;
-    }
-    return false;
+    return this.hasValidSession();
   }
 
   logout(): void {
-    localStorage.removeItem(ESPO_USER_ID_KEY);
-    localStorage.removeItem(ESPO_USER_AUTH_KEY);
+    try {
+      localStorage.removeItem(ESPO_USER_ID_KEY);
+      localStorage.removeItem(ESPO_USER_AUTH_KEY);
+    } catch {
+      /* noop */
+    }
     this.clearUnlockToken();
     this._user.set(null);
+    this._unlocked.set(false);
   }
 
   addUser(
@@ -81,9 +88,29 @@ export class AuthService {
     espoToken: string = 'c252fdda0142bedc99e277bcb6b90a3f'
   ): User {
     const previousUserKey = this.getActiveUserKey();
-    const user: User = { id_user, username, espoToken };
-    localStorage.setItem(ESPO_USER_ID_KEY, id_user);
-    localStorage.setItem(ESPO_USER_AUTH_KEY, btoa(`${username}:${espoToken}`));
+
+    const cleanUsername = username.trim();
+    const cleanToken = espoToken.trim();
+    const cleanId = this.resolveCleanUserId(id_user, cleanUsername);
+
+    const user: User = {
+      id_user: cleanId || cleanUsername,
+      username: cleanUsername,
+      espoToken: cleanToken,
+    };
+
+    try {
+      if (user.id_user) {
+        localStorage.setItem(ESPO_USER_ID_KEY, user.id_user);
+      }
+      localStorage.setItem(
+        ESPO_USER_AUTH_KEY,
+        btoa(`${user.username}:${user.espoToken}`)
+      );
+    } catch {
+      /* noop */
+    }
+
     this._user.set(user);
 
     const nextUserKey = this.getActiveUserKey();
@@ -143,17 +170,72 @@ export class AuthService {
     this._unlocked.set(false);
   }
 
-  // STORAGE / HELPERS
+  // IDENTIDAD Y STORAGE / HELPERS
+
+  private looksLikeHash(value: string): boolean {
+    const v = value.trim();
+    // Detecta cadenas hexadecimales largas típicas de hashes o tokens
+    return /^[a-f0-9]{24,128}$/i.test(v);
+  }
+
+  private resolveCleanUserId(rawId: string | null | undefined, username: string): string {
+    const cleanId = rawId?.trim() ?? '';
+    const cleanUsername = username.trim();
+
+    if (cleanId && !this.looksLikeHash(cleanId)) {
+      return cleanId;
+    }
+    if (cleanUsername && !this.looksLikeHash(cleanUsername)) {
+      return cleanUsername;
+    }
+    return '';
+  }
 
   private getActiveUserKey(): string | null {
     const current = this._user() ?? this.readUserFromStorage();
     if (!current) return null;
 
-    const id = current.id_user?.trim();
-    const name = current.username?.trim();
-    if (!id && !name) return null;
+    const id = current.id_user?.trim() ?? '';
+    const name = current.username?.trim() ?? '';
 
-    return `${id || ''}::${name || ''}`;
+    const cleanId = id && !this.looksLikeHash(id) ? id : '';
+    const cleanName = name && !this.looksLikeHash(name) ? name : '';
+
+    if (cleanId && cleanName) {
+      return `${cleanId}::${cleanName}`;
+    }
+    return cleanId || cleanName || null;
+  }
+
+  private isSameUser(a: User | null, b: User | null): boolean {
+    if (!a && !b) return true;
+    if (!a || !b) return false;
+    return (
+      a.id_user === b.id_user &&
+      a.username === b.username &&
+      a.espoToken === b.espoToken
+    );
+  }
+
+  private registerStorageSync(): void {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+      return;
+    }
+
+    window.addEventListener('storage', (event: StorageEvent) => {
+      if (
+        event.key === ESPO_USER_ID_KEY ||
+        event.key === ESPO_USER_AUTH_KEY ||
+        event.key === LOCAL_UNLOCK_TOKEN_KEY ||
+        event.key === null
+      ) {
+        const nextUser = this.readUserFromStorage();
+        if (!this.isSameUser(nextUser, this._user())) {
+          this._user.set(nextUser);
+        }
+        this._unlocked.set(this.hasValidUnlockToken());
+      }
+    });
   }
 
   private saveUnlockToken(userKey: string, ttlMs: number): void {
@@ -222,26 +304,30 @@ export class AuthService {
       const rawId = localStorage.getItem(ESPO_USER_ID_KEY);
       if (!rawAuth && !rawId) return null;
 
-      let username = ' ';
-      let token = ' ';
-      let id_user = rawId ? rawId.trim() : ' ';
+      let username = '';
+      let token = '';
 
       if (rawAuth) {
         try {
-          const partes = atob(rawAuth).split(':');
-          if (partes.length === 2) {
-            username = partes[0];
-            token = partes[1];
+          const decoded = atob(rawAuth);
+          const sepIndex = decoded.indexOf(':');
+          if (sepIndex !== -1) {
+            username = decoded.slice(0, sepIndex).trim();
+            token = decoded.slice(sepIndex + 1).trim();
           }
         } catch {
           /* noop */
         }
       }
 
+      const id_user = this.resolveCleanUserId(rawId, username);
+
+      if (!id_user && !username && !token) return null;
+
       return {
-        id_user: id_user || ' ',
-        username: username || ' ',
-        espoToken: token || ' ',
+        id_user,
+        username,
+        espoToken: token,
       };
     } catch {
       return this._user();

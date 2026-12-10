@@ -9,7 +9,7 @@ import { FormsModule } from '@angular/forms';
 import { PtService } from '../../../../services/database/external/pt.service';
 import {
   EquipmentService,
-  PatronCruzado,
+  PatronCatalogoItem,
 } from '../../../../services/database/external/equipment.service';
 import { AlertService } from '../../../../services/core/alert.service';
 import { CatalogoService } from '../../../../services/database/home/catalogo.service';
@@ -80,7 +80,7 @@ export class Tomadatosexp implements OnInit {
   cargando = false;
   guardando = false;
 
-  patrones: PatronConPts[] = [];
+  patrones: PatronCatalogoItem[] = [];
   private ptDescripcionPorId = new Map<string, string>();
 
   patronSeleccionadoId = '';
@@ -127,9 +127,9 @@ export class Tomadatosexp implements OnInit {
   }
 
   private cargarPatrones(resolve: () => void): void {
-    this.equipmentService.getPatronesCruzados().subscribe({
-      next: (patronesCruzados: PatronCruzado[]) => {
-        this.patrones = this.agruparPatronesConPts(patronesCruzados);
+    this.equipmentService.getCatalogoPatrones().subscribe({
+      next: (items: PatronCatalogoItem[]) => {
+        this.patrones = items;
         this.cargando = false;
         this.cdr.detectChanges();
         resolve();
@@ -142,24 +142,6 @@ export class Tomadatosexp implements OnInit {
     });
   }
 
-  private agruparPatronesConPts(patronesCruzados: PatronCruzado[]): PatronConPts[] {
-    const mapa = new Map<string, { name: string; pts: Set<string> }>();
-    for (const p of patronesCruzados) {
-      const id = String(p.id || '').trim();
-      if (!id) continue;
-      const ptId = String(p.pt ?? '').trim();
-      if (!ptId) continue;
-      if (!mapa.has(id)) mapa.set(id, { name: p.name || id, pts: new Set<string>() });
-      mapa.get(id)!.pts.add(ptId);
-    }
-    return Array.from(mapa.entries())
-      .map(([id, v]) => ({
-        id,
-        name: v.name,
-        pts: Array.from(v.pts).sort((a, b) => a.localeCompare(b, 'es')),
-      }))
-      .sort((a, b) => a.id.localeCompare(b.id, 'es'));
-  }
 
   private cargarUnidadesCatalogo(): void {
     this.catalogoService.cargarCatalogo().subscribe({
@@ -277,35 +259,46 @@ private aplicarRefValuePorDefecto(): void {
   }
 
   // ── Tablas ──
-  agregarTabla(): void {
-    const col = this.crearColumnaVacia(1, '');
-    const nueva: DataTable = {
-      clave_u: ['U5','U6'],
-      unit: '',
-      ref_value: 0,
-      ref_value_mode: 'existing',
-      comments: '',
-      columns: [col],
-      rows: [this.crearFilaVacia([col])],
-    };
+    agregarTabla(): void {
+      const colRef = {
+        key: this.generarKeyUnica('referencia'),
+        label: 'Referencia',
+        unit: '',
+        type: 'number' as const
+      };
 
-    // Aplicar el menor ref_value si hay opciones disponibles
-    if (this.valoresReferenciaDisponibles.length > 0) {
-      const menor = this.valoresReferenciaDisponibles[0];
-      nueva.ref_value = menor.value;
-      if (menor.unit) {
-        nueva.unit = menor.unit;
-        // reetiquetar la columna inicial con la unidad
-        nueva.columns.forEach((c, idx) => {
-          c.unit = menor.unit;
-          c.label = `${menor.unit} Medido ${idx + 1}`;
-        });
+      const colMed = {
+        key: this.generarKeyUnica('medido'),
+        label: 'Medido',
+        unit: '',
+        type: 'number' as const
+      };
+
+      const nueva: DataTable = {
+        clave_u: ['U5', 'U6'],
+        unit: '',
+        ref_value: 0,
+        ref_value_mode: 'existing',
+        comments: '',
+        columns: [colRef, colMed],
+        rows: [this.crearFilaVacia([colRef, colMed])],
+      };
+
+      // Aplicar el menor ref_value si hay opciones disponibles
+      if (this.valoresReferenciaDisponibles.length > 0) {
+        const menor = this.valoresReferenciaDisponibles[0];
+        nueva.ref_value = menor.value;
+        if (menor.unit) {
+          nueva.unit = menor.unit;
+          nueva.columns.forEach((c) => {
+            c.unit = menor.unit;
+          });
+        }
       }
-    }
 
-    this.tablas.push(nueva);
-    this.cdr.detectChanges();
-  }
+      this.tablas.push(nueva);
+      this.cdr.detectChanges();
+    }
 
   async eliminarTabla(index: number): Promise<void> {
     if (this.tablas.length <= 1) return;
@@ -353,7 +346,7 @@ private aplicarRefValuePorDefecto(): void {
     const base = tabla.unit || '';
     tabla.columns.forEach((c, idx) => {
       c.unit = base;
-      c.label = base ? `${base} Medido ${idx + 1}` : `Medido ${idx + 1}`;
+      //c.label = base ? `${base} Medido ${idx + 1}` : `Medido ${idx + 1}`;
     });
     this.cdr.detectChanges();
   }

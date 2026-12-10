@@ -18,6 +18,7 @@ export interface CrearCalUncertaintyInput {
   pt: string;
   uncertainty: number;
   dof: number;
+  unit?: string | null;
   dof_inf?: boolean;
   obsolete?: boolean;
 }
@@ -26,9 +27,20 @@ export interface CrearCalUncertaintyConHojasInput extends CrearCalUncertaintyInp
   data_sheet_ids: number[];
 }
 
+export interface ActualizarCalUncertaintyInput {
+  uncertainty?: number;
+  dof?: number;
+  unit?: string | null;
+  dof_inf?: boolean;
+  obsolete?: boolean;
+}
+
 export interface CalUncertainty {
   id: number;
   u_id: number;
+  u_clave?: string | null;
+  u_name?: string | null;
+  u_type?: string | null;
   created_by: string;
   updated_by: string | null;
   equipment_id: string;
@@ -36,6 +48,7 @@ export interface CalUncertainty {
   dof_inf: boolean;
   dof: number;
   uncertainty: number;
+  unit: string | null;
   obsolete: boolean;
   created_at: string;
   updated_at: string;
@@ -60,6 +73,14 @@ export class IncaldbService {
     return id && id.length > 0 ? id : 'system';
   }
 
+  // Normaliza el campo 'unit' (trim; vacío → null; máx. 10 chars)
+  private normalizarUnit(value: string | null | undefined): string | null {
+    if (value === null || value === undefined) return null;
+    const s = String(value).trim();
+    if (s === '') return null;
+    return s.length > 10 ? s.slice(0, 10) : s;
+  }
+
   async crearCalUncertainty(
     input: CrearCalUncertaintyInput
   ): Promise<CalUncertainty> {
@@ -72,6 +93,7 @@ export class IncaldbService {
       pt: input.pt,
       uncertainty: input.uncertainty,
       dof: input.dof,
+      unit: this.normalizarUnit(input.unit),
       dof_inf: input.dof_inf ? 1 : 0,
       obsolete: input.obsolete ? 1 : 0,
       created_by: this.currentActor(),
@@ -114,6 +136,7 @@ export class IncaldbService {
       pt: input.pt,
       uncertainty: input.uncertainty,
       dof: input.dof,
+      unit: this.normalizarUnit(input.unit),
       dof_inf: input.dof_inf ? 1 : 0,
       obsolete: input.obsolete ? 1 : 0,
       data_sheet_ids,
@@ -166,6 +189,44 @@ export class IncaldbService {
     } catch (err) {
       if (err instanceof HttpErrorResponse && err.status === 404) return null;
       throw err;
+    }
+  }
+
+  /**
+   * Actualiza campos mutables de una incertidumbre calculada.
+   * Campos permitidos por el backend: uncertainty, dof, unit, dof_inf, obsolete.
+   */
+  async actualizarCalUncertainty(
+    id: number,
+    cambios: ActualizarCalUncertaintyInput
+  ): Promise<CalUncertainty> {
+    this.guardando.set(true);
+    this.ultimoError.set(null);
+
+    const body: Record<string, unknown> = {
+      updated_by: this.currentActor(),
+    };
+
+    if (cambios.uncertainty !== undefined) body['uncertainty'] = cambios.uncertainty;
+    if (cambios.dof !== undefined)         body['dof'] = cambios.dof;
+    if (cambios.unit !== undefined)        body['unit'] = this.normalizarUnit(cambios.unit);
+    if (cambios.dof_inf !== undefined)     body['dof_inf'] = cambios.dof_inf ? 1 : 0;
+    if (cambios.obsolete !== undefined)    body['obsolete'] = cambios.obsolete ? 1 : 0;
+
+    try {
+      const res = await firstValueFrom(
+        this.http.patch<ApiResponse<CalUncertainty>>(
+          `${this.baseCalUnc}/${id}`,
+          body
+        )
+      );
+      this.ultimaIncertidumbre.set(res.data);
+      return res.data;
+    } catch (err) {
+      this.ultimoError.set(this.toMensaje(err));
+      throw err;
+    } finally {
+      this.guardando.set(false);
     }
   }
 

@@ -12,7 +12,11 @@ import { AlertService } from '../../../../services/core/alert.service';
 import { ApiResponse, Column, ResultTable } from '../../../../models/certificado.models';
 import { CatalogoService } from '../../../../services/database/home/catalogo.service';
 import { HojadatosService } from '../../../../services/database/home/hojadatos.service';
-import { DataSheet, DataSheetCreate } from '../../../../models/hojadatos.models';
+import { DataSheetCreate } from '../../../../models/hojadatos.models';
+import {
+  EquipmentService,
+  PatronCatalogoItem,
+} from '../../../../services/database/external/equipment.service';
 
 // Tipos
 
@@ -55,6 +59,14 @@ interface IntervaloUnico {
   filaIndex: number;
 }
 
+/** Resultado de la verificación de unidades de una tabla. */
+interface VerificacionUnidades {
+  ok: boolean;
+  unidad: string;
+  motivo?: string;
+  detalle?: string;
+}
+
 @Component({
   selector: 'app-tomadatoscert',
   standalone: true,
@@ -64,8 +76,9 @@ interface IntervaloUnico {
 })
 export class Tomadatoscert implements OnInit {
 
-  // Equipos
-  equipmentIds: string[] = [];
+  // Equipos (catálogo de patrones)
+  patronesCatalogo: PatronCatalogoItem[] = [];
+  cargandoPatrones = false;
   selectedEquipmentId = '';
 
   // Tablas
@@ -96,12 +109,34 @@ export class Tomadatoscert implements OnInit {
   jsonCopiado = false;
   previewJson = '';
 
+  // ── Alias de unidades para normalizar contra el catálogo ──
+  private static readonly ALIAS_UNIDADES: Record<string, string> = {
+    '%': '%', 'PCT': '%', 'PERCENT': '%', 'PORCIENTO': '%', 'PORCENTAJE': '%',
+    'V': 'V', 'VOLT': 'V', 'VOLTS': 'V', 'VOLTIO': 'V', 'VOLTIOS': 'V',
+    'MV': 'mV', 'KV': 'kV', 'UV': 'µV', 'µV': 'µV', 'ΜV': 'µV',
+    'A': 'A', 'AMP': 'A', 'AMPER': 'A', 'AMPERIO': 'A', 'AMPERIOS': 'A',
+    'MA': 'mA', 'UA': 'µA', 'µA': 'µA', 'ΜA': 'µA', 'KA': 'kA',
+    'OHM': 'Ω', 'OHMS': 'Ω', 'Ω': 'Ω', 'KOHM': 'kΩ', 'MOHM': 'MΩ',
+    'HZ': 'Hz', 'KHZ': 'kHz', 'MHZ': 'MHz', 'GHZ': 'GHz',
+    'W': 'W', 'MW': 'mW', 'KW': 'kW',
+    'PA': 'Pa', 'KPA': 'kPa', 'MPA': 'MPa', 'BAR': 'bar', 'MBAR': 'mbar', 'PSI': 'psi',
+    '°C': '°C', 'C': '°C', 'CELSIUS': '°C',
+    '°F': '°F', 'F': '°F', 'FAHRENHEIT': '°F',
+    'K': 'K', 'KELVIN': 'K',
+    'S': 's', 'SEG': 's', 'SEGUNDO': 's', 'SEGUNDOS': 's',
+    'MM': 'mm', 'CM': 'cm', 'M': 'm', 'KM': 'km',
+    'G': 'g', 'KG': 'kg', 'MG': 'mg', 'UG': 'µg', 'µG': 'µg', 'ΜG': 'µg',
+    'N': 'N', 'KN': 'kN', 'MN': 'mN',
+    'RPM': 'rpm', 'DB': 'dB', 'DBM': 'dBm',
+  };
+
   constructor(
     private readonly cert: CertService,
     private readonly alert: AlertService,
     private readonly cdr: ChangeDetectorRef,
     public readonly catalogo: CatalogoService,
-    private readonly hojaService: HojadatosService
+    private readonly hojaService: HojadatosService,
+    private readonly equipmentService: EquipmentService
   ) {}
 
   ngOnInit(): void {
@@ -185,24 +220,32 @@ export class Tomadatoscert implements OnInit {
   }
 
 
-  // Carga de equipos
+  // Carga de equipos (catálogo de patrones)
 
   private cargarEquipos(): void {
-    this.cert.obtenerEquipmentId().subscribe({
-      next: (response: ApiResponse<string[]>) => {
-        if (response.ok) {
-          this.equipmentIds = response.data ?? [];
-        } else {
-          this.alert.error(response.message ?? 'No se pudieron obtener los equipos');
-        }
-        this.refresh();
-      },
-      error: (err) => {
-        console.error(err);
-        this.alert.error('Error de red al obtener los equipos');
-        this.refresh();
-      }
-    });
+    this.cargandoPatrones = true;
+    this.refresh();
+
+    this.equipmentService.getCatalogoPatrones()
+      .pipe(finalize(() => { this.cargandoPatrones = false; this.refresh(); }))
+      .subscribe({
+        next: (items: PatronCatalogoItem[]) => {
+          this.patronesCatalogo = items;
+          this.refresh();
+        },
+        error: (err) => {
+          console.error('Error cargando catálogo de patrones:', err);
+          this.alert.error('No se pudieron cargar los equipos.', 'Error de carga');
+          this.refresh();
+        },
+      });
+  }
+
+  /** Texto a mostrar en el <select> para un patrón. */
+  etiquetaEquipo(id: string): string {
+    const item = this.patronesCatalogo.find(p => p.id === id);
+    const nombre = item?.name?.trim();
+    return nombre && nombre !== id ? `${nombre} (${id})` : id;
   }
 
   onEquipmentChange(): void {
@@ -345,7 +388,6 @@ export class Tomadatoscert implements OnInit {
       return true;
     });
 
-    // Reiniciar hojas
     this.hojas = [];
     this.hojaActivaId = 1;
     if (this.filteredTablas.length) {
@@ -455,6 +497,112 @@ export class Tomadatoscert implements OnInit {
   }
 
 
+  // Normalización y validación de unidades
+
+  private normalizarUnidadContraCatalogo(raw: any): string {
+    if (raw === null || raw === undefined) return '';
+    const s = String(raw).trim();
+    if (!s) return '';
+    const upper = s.toUpperCase();
+
+    if (this.esUnidadPlaceholder(upper)) return '';
+
+    const unidadesCatalogo = this.catalogo.todasLasUnidades();
+    const directo = unidadesCatalogo.find(u => u === s);
+    if (directo) return directo;
+
+    const ci = unidadesCatalogo.find(u => u.toLowerCase() === s.toLowerCase());
+    if (ci) return ci;
+
+    const canonico = Tomadatoscert.ALIAS_UNIDADES[upper];
+    if (canonico) {
+      const enCatalogo = unidadesCatalogo.find(u => u === canonico)
+        ?? unidadesCatalogo.find(u => u.toLowerCase() === canonico.toLowerCase());
+      return enCatalogo ?? canonico;
+    }
+
+    return upper;
+  }
+
+  private obtenerUnidadColumna(col: Column | undefined): string {
+    if (!col) return '';
+    const candidatos = [
+      (col as any).unit,
+      (col as any).unidad,
+      (col as any).units,
+      (col as any).unidades,
+      (col as any).measurement_unit,
+      (col as any).measurement_units,
+      (col as any).unit_of_measure,
+    ];
+    for (const c of candidatos) {
+      const norm = this.normalizarUnidadContraCatalogo(c);
+      if (norm) return norm;
+    }
+    return '';
+  }
+
+  private verificarUnidadesTabla(
+    tabla: ResultTable,
+    sel: ConfigTablaHoja
+  ): VerificacionUnidades {
+    const colError = tabla.columns.find(c => c.key === sel.columnaErrorKey);
+    const colInc   = tabla.columns.find(c => c.key === sel.columnaIncertidumbreKey);
+
+    if (!colError) {
+      return { ok: false, unidad: '', motivo: 'no se seleccionó la columna de Error.' };
+    }
+    if (!colInc) {
+      return { ok: false, unidad: '', motivo: 'no se seleccionó la columna de Incertidumbre.' };
+    }
+
+    const uErr = this.obtenerUnidadColumna(colError);
+    const uInc = this.obtenerUnidadColumna(colInc);
+
+    if (!uErr || !uInc) {
+      const faltantes: string[] = [];
+      if (!uErr) faltantes.push(`Error ("${colError.label ?? colError.key}")`);
+      if (!uInc) faltantes.push(`Incertidumbre ("${colInc.label ?? colInc.key}")`);
+      return {
+        ok: false,
+        unidad: '',
+        motivo:
+          `faltan unidades declaradas en el certificado para: ${faltantes.join(' y ')}. ` +
+          `Complete los datos del certificado antes de guardar la hoja.`,
+        detalle: `Error="${uErr || '∅'}" | Incertidumbre="${uInc || '∅'}"`
+      };
+    }
+
+    if (uErr !== uInc) {
+      return {
+        ok: false,
+        unidad: '',
+        motivo:
+          `las unidades de Error (${uErr}) e Incertidumbre (${uInc}) no coinciden. ` +
+          `Ambas columnas deben estar en la misma unidad.`,
+        detalle: `Error=${uErr} | Incertidumbre=${uInc}`
+      };
+    }
+
+    return { ok: true, unidad: uErr };
+  }
+
+  private verificarUnidadesDeHoja(
+    hoja: ConfigHoja
+  ): { tabla: number; motivo: string; detalle?: string } | null {
+    for (let idx = 0; idx < this.filteredTablas.length; idx++) {
+      const sel = hoja.selecciones[idx];
+      if (!sel?.seleccionada) continue;
+      const tabla = this.filteredTablas[idx];
+      const v = this.verificarUnidadesTabla(tabla, sel);
+      if (!v.ok) {
+        return { tabla: idx + 1, motivo: v.motivo ?? 'unidades inválidas', detalle: v.detalle };
+      }
+    }
+    return null;
+  }
+
+
   // Hojas de datos (múltiples)
 
   private crearHoja(id: number): ConfigHoja {
@@ -471,11 +619,6 @@ export class Tomadatoscert implements OnInit {
     };
   }
 
-  /**
-   * Obtiene el intervalo de calibración del certificado.
-   * Única fuente válida: `certificates.calibration_interval`.
-   * Lanza Error y muestra alerta si no existe o es inválido.
-   */
   private obtenerIntervaloCalibracion(cert: any): number {
     if (!cert) {
       const msg =
@@ -713,13 +856,13 @@ export class Tomadatoscert implements OnInit {
 
 
   // ref_value: min-max del certificado
+
   private obtenerRefValue(
     tabla: ResultTable,
     sel: ConfigTablaHoja,
     cert: any
   ): { min: number | null; max: number | null; unidad: string } {
     const filas = this.obtenerFilasUsadas(tabla, sel);
-
     const unidad = this.obtenerUnidadPorTabla(tabla, cert);
 
     let min = Infinity;
@@ -748,10 +891,8 @@ export class Tomadatoscert implements OnInit {
 
   private obtenerUnidadPorTabla(tabla: ResultTable, cert?: any): string {
     const unitTabla = (tabla as any)?.unit;
-    if (unitTabla !== null && unitTabla !== undefined) {
-      const s = String(unitTabla).trim();
-      if (s && !this.esUnidadPlaceholder(s)) return s;
-    }
+    const normTabla = this.normalizarUnidadContraCatalogo(unitTabla);
+    if (normTabla) return normTabla;
 
     if (cert) {
       const candidatos = [
@@ -764,9 +905,8 @@ export class Tomadatoscert implements OnInit {
         cert.unit_of_measure,
       ];
       for (const c of candidatos) {
-        if (c === null || c === undefined) continue;
-        const s = String(c).trim();
-        if (s && !this.esUnidadPlaceholder(s)) return s;
+        const norm = this.normalizarUnidadContraCatalogo(c);
+        if (norm) return norm;
       }
     }
 
@@ -815,7 +955,9 @@ export class Tomadatoscert implements OnInit {
 
       const unidadTabla = this.obtenerUnidadPorTabla(tabla, cert);
 
-      // ✅ intervalo SOLO desde el certificado (lanza error si no existe)
+      const verificacion = this.verificarUnidadesTabla(tabla, sel);
+      const unidadColumnas = verificacion.ok ? verificacion.unidad : '';
+
       const intervalo = this.obtenerIntervaloCalibracion(cert);
 
       const certificadoId =
@@ -832,8 +974,8 @@ export class Tomadatoscert implements OnInit {
         : null;
 
       const columns = [
-        { key: 'error',         label: 'Error',         unit: '%' },
-        { key: 'incertidumbre', label: 'Incertidumbre', unit: '%' }
+        { key: 'error',         label: 'Error',         unit: unidadColumnas },
+        { key: 'incertidumbre', label: 'Incertidumbre', unit: unidadColumnas }
       ];
 
       const rows = filasUsadas.map(row => ({
@@ -923,7 +1065,19 @@ export class Tomadatoscert implements OnInit {
       return;
     }
 
-    // Verificar que todas las tablas seleccionadas tengan certificado con calibration_interval válido
+    const hoja = this.hojaActiva;
+    if (hoja) {
+      const errUnidades = this.verificarUnidadesDeHoja(hoja);
+      if (errUnidades) {
+        this.alert.error(
+          `Tabla #${errUnidades.tabla}: ${errUnidades.motivo}` +
+          (errUnidades.detalle ? `\n\n${errUnidades.detalle}` : ''),
+          'Unidades inválidas'
+        );
+        return;
+      }
+    }
+
     for (let idx = 0; idx < this.filteredTablas.length; idx++) {
       const sel = this.seleccionHoja[idx];
       if (!sel?.seleccionada) continue;
@@ -932,7 +1086,7 @@ export class Tomadatoscert implements OnInit {
       try {
         this.obtenerIntervaloCalibracion(cert);
       } catch {
-        return; // obtenerIntervaloCalibracion ya mostró alert.error
+        return;
       }
     }
 
@@ -982,7 +1136,9 @@ export class Tomadatoscert implements OnInit {
     return Array.from(this.obtenerRangosSeleccionados());
   }
 
-  // Guardar hoja
+
+  // Guardar hojas
+
   async guardarTodasLasHojas(): Promise<void> {
     if (!this.hojas.length) {
       this.alert.warning('No hay hojas de datos para guardar.', 'Sin hojas');
@@ -992,7 +1148,6 @@ export class Tomadatoscert implements OnInit {
     const confirmado = await this.confirmarGuardadoTodasLasHojas();
     if (!confirmado) return;
 
-    // Validar cada hoja antes de guardar
     const invalidas: { id: number; motivo: string }[] = [];
     for (const hoja of this.hojas) {
       const motivo = this.validarHoja(hoja);
@@ -1100,13 +1255,11 @@ export class Tomadatoscert implements OnInit {
   }
 
   private validarHoja(hoja: ConfigHoja): string | null {
-    // Tablas seleccionadas
     const haySeleccionadas = Object.values(hoja.selecciones).some(s => s.seleccionada);
     if (!haySeleccionadas) {
       return 'no tiene tablas seleccionadas';
     }
 
-    // ≥ 2 certificados
     const ccs = new Set<string>();
     this.filteredTablas.forEach((tabla, idx) => {
       const sel = hoja.selecciones[idx];
@@ -1117,7 +1270,6 @@ export class Tomadatoscert implements OnInit {
       return `necesita al menos 2 certificados (tiene ${ccs.size})`;
     }
 
-    // Columnas completas
     const faltantesCols: number[] = [];
     this.filteredTablas.forEach((tabla, idx) => {
       const sel = hoja.selecciones[idx];
@@ -1133,7 +1285,12 @@ export class Tomadatoscert implements OnInit {
       return `columnas incompletas en tabla(s) #${Array.from(new Set(faltantesCols)).join(', #')}`;
     }
 
-    // Rangos coincidentes
+    const errUnidades = this.verificarUnidadesDeHoja(hoja);
+    if (errUnidades) {
+      return `Tabla #${errUnidades.tabla}: ${errUnidades.motivo}` +
+        (errUnidades.detalle ? ` [${errUnidades.detalle}]` : '');
+    }
+
     if (hoja.todasTienenRangos !== false) {
       const rangos = new Set<string>();
       this.filteredTablas.forEach((tabla, idx) => {
@@ -1152,7 +1309,6 @@ export class Tomadatoscert implements OnInit {
       }
     }
 
-    // ref_value
     const faltantesRef: number[] = [];
     this.filteredTablas.forEach((tabla, idx) => {
       const sel = hoja.selecciones[idx];
@@ -1167,7 +1323,6 @@ export class Tomadatoscert implements OnInit {
       return `ref_value faltante en tabla(s) #${faltantesRef.join(', #')}`;
     }
 
-    // PT único
     const pts = new Set<string>();
     const tablasSinPt: number[] = [];
     this.filteredTablas.forEach((tabla, idx) => {
@@ -1190,7 +1345,6 @@ export class Tomadatoscert implements OnInit {
         : `PT inconsistentes (${Array.from(pts).join(', ')})`;
     }
 
-    // calibration_interval obligatorio desde el certificado
     const faltantesIntervalo: number[] = [];
     this.filteredTablas.forEach((tabla, idx) => {
       const sel = hoja.selecciones[idx];
@@ -1206,7 +1360,7 @@ export class Tomadatoscert implements OnInit {
       return `certificado sin calibration_interval en tabla(s) #${faltantesIntervalo.join(', #')}`;
     }
 
-    return null; // hoja válida
+    return null;
   }
 
   private construirDataTablePayloadParaHoja(hoja: ConfigHoja): DataTablePayload {
@@ -1223,7 +1377,9 @@ export class Tomadatoscert implements OnInit {
 
       const unidadTabla = this.obtenerUnidadPorTabla(tabla, cert);
 
-      // ✅ intervalo SOLO desde el certificado
+      const verificacion = this.verificarUnidadesTabla(tabla, sel);
+      const unidadColumnas = verificacion.ok ? verificacion.unidad : '';
+
       const intervalo = this.obtenerIntervaloCalibracion(cert);
 
       const certificadoId =
@@ -1240,8 +1396,8 @@ export class Tomadatoscert implements OnInit {
         : null;
 
       const columns = [
-        { key: 'error',         label: 'Error',         unit: '%' },
-        { key: 'incertidumbre', label: 'Incertidumbre', unit: '%' }
+        { key: 'error',         label: 'Error',         unit: unidadColumnas },
+        { key: 'incertidumbre', label: 'Incertidumbre', unit: unidadColumnas }
       ];
 
       const rows = filasUsadas.map(row => ({

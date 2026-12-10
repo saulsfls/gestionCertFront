@@ -30,7 +30,7 @@
           </option>
           @for (p of patrones; track p.id) {
             <option [ngValue]="p.id">
-              {{ p.id }} {{ p.name && p.name !== p.id ? '— ' + p.name : '' }}
+              {{ p.id }} --- {{ p.name }}
             </option>
           }
         </select>
