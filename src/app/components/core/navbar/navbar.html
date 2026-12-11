@@ -91,7 +91,7 @@
               </li>
               <li>
                 <a class="dropdown-item" routerLink="/calcmc" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.cmc = false">
-                  <i class="bi bi-calculator me-2 text-info"></i>Módulo de cálculo del CMC
+                  <i class="bi bi-calculator me-2 text-warning"></i>Módulo de cálculo del CMC
                 </a>
               </li>
               <li><hr class="dropdown-divider"></li>
@@ -152,18 +152,18 @@
             <ul class="dropdown-menu" [class.show]="dropdowns.calculo">
               <li>
                 <a class="dropdown-item" routerLink="/cal-repet-reprod" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.calculo = false">
-                  <i class="bi bi-sliders me-2"></i>Calcular Incertidumbre de Repetibilidad y Reproducibilidad
+                  <i class="bi bi-sliders me-2 text-info"></i>Calcular Incertidumbre de Repetibilidad y Reproducibilidad
                 </a>
               </li>
               <li>
                 <a class="dropdown-item" routerLink="/cal-inc-cert" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.calculo = false">
-                  <i class="bi bi-file-earmark-check me-2"></i>Calcular Incertidumbre de los certificados de calibración
+                  <i class="bi bi-file-earmark-check me-2 text-info"></i>Calcular Incertidumbre de los certificados de calibración
                 </a>
               </li>
               <li><hr class="dropdown-divider"></li>
                <li>
                 <a class="dropdown-item" routerLink="/list-cal-inc" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.calculo = false">
-                  <i class="bi bi-list-ul me-2"></i>Lista de cálculos de incertidumbre
+                  <i class="bi bi-list-ul me-2 text-primary"></i>Lista de cálculos de incertidumbre
                 </a>
               </li>
             </ul>

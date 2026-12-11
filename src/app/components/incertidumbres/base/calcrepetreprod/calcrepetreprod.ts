@@ -399,6 +399,7 @@ export class Calcrepetreprod implements OnInit {
       (t) => t.ref_value === refValue && t.unit === unit
     );
 
+    // Aquí se genera la selección aplicando la nueva detección automática
     this.selecciones = this.tablas.map((t) => ({
       seleccionada: true,
       columnaMedidaKey: this.detectarColumnaMedida(t) ?? '',
@@ -429,26 +430,20 @@ export class Calcrepetreprod implements OnInit {
   // ── Detección automática de columnas ──
   private detectarColumnaMedida(t: TablaCmc): string | null {
     if (t.columns.length === 0) return null;
-    if (t.columns.length === 1) return t.columns[0].key;
-
-    const candidata = t.columns.find((c) =>
-      /medida|measure|lectura|reading|valor|value|medici[oó]n|indicaci[oó]n|indication|dut/i.test(
-        `${c.key} ${c.label}`
-      )
-    );
-    return candidata?.key ?? t.columns[0]?.key ?? null;
+    const exacta = t.columns.find((c) => c.key === 'medido');
+    if (exacta) return exacta.key;
+    const contiene = t.columns.find((c) => c.key.toLowerCase().includes('medido'));
+    if (contiene) return contiene.key;
+    return t.columns[1]?.key ?? t.columns[0]?.key ?? null;
   }
 
   private detectarColumnaReferencia(t: TablaCmc): string | null {
     if (t.columns.length === 0) return null;
-    if (t.columns.length === 1) return t.columns[0].key;
-
-    const candidata = t.columns.find((c) =>
-      /referencia|reference|ref|patr[oó]n|standard|nominal|verdadero|true/i.test(
-        `${c.key} ${c.label}`
-      )
-    );
-    return candidata?.key ?? t.columns[1]?.key ?? t.columns[0]?.key ?? null;
+    const exacta = t.columns.find((c) => c.key === 'referencia');
+    if (exacta) return exacta.key;
+    const contiene = t.columns.find((c) => c.key.toLowerCase().includes('referencia'));
+    if (contiene) return contiene.key;
+    return t.columns[0]?.key ?? null;
   }
 
   toggleTabla(i: number): void {

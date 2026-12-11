@@ -248,26 +248,26 @@
       <div class="row g-3 mb-3">
         <div class="col-6 col-md-3">
           <div class="border rounded p-3 text-center bg-light">
-            <div class="small text-muted"><i class="bi bi-table me-1"></i>Tablas</div>
+            <div class="small text-muted"><i class="bi bi-table me-1"></i>Tablas usadas en el calculo</div>
             <div class="fw-bold fs-5">{{ resultado.nTablas }}</div>
           </div>
         </div>
         <div class="col-6 col-md-3">
           <div class="border rounded p-3 text-center bg-light">
-            <div class="small text-muted"><i class="bi bi-list-ol me-1"></i>n por columna</div>
+            <div class="small text-muted"><i class="bi bi-list-ol me-1"></i>Valores por columna</div>
             <div class="fw-bold fs-6">{{ resultado.nPorColumna.join(' / ') }}</div>
           </div>
         </div>
         <div class="col-6 col-md-3">
           <div class="border rounded p-3 text-center bg-light"
                [class.border-warning]="resultado.longitudesDistintas">
-            <div class="small text-muted"><i class="bi bi-arrows-expand me-1"></i>n mínimo / máximo</div>
+            <div class="small text-muted"><i class="bi bi-arrows-expand me-1"></i>Numero mínimo / máximo</div>
             <div class="fw-bold fs-5">{{ resultado.nMin }} / {{ resultado.nMax }}</div>
           </div>
         </div>
         <div class="col-6 col-md-3">
           <div class="border rounded p-3 text-center bg-light">
-            <div class="small text-muted"><i class="bi bi-rulers me-1"></i>Unidad</div>
+            <div class="small text-muted"><i class="bi bi-rulers me-1"></i>Unidad de la toma de datos </div>
             <div class="fw-bold fs-5">{{ resultado.unit || '—' }}</div>
           </div>
         </div>
@@ -279,10 +279,10 @@
         <div class="col-12 col-md-6">
           <div class="border rounded p-3 bg-info bg-opacity-10 border-info">
             <div class="small text-muted">
-              <i class="bi bi-rulers me-1"></i>u<sub>rep,abs</sub>
+              <i class="bi bi-rulers me-1"></i>U &nbsp;<sub>Repetibilidad,abs</sub>
               <span class="badge bg-secondary ms-1">{{ resultado.unit || 'unidad' }}</span>
             </div>
-            <div class="fw-bold fs-4">{{ fmt4(resultado.repAbs.uncertainty) }}</div>
+            <div class="fw-bold fs-4">{{ fmt4(resultado.repAbs.uncertainty) }} {{ resultado.unit || 'unidad' }}</div>
             <div class="small text-muted">
               <i class="bi bi-diagram-3 me-1"></i>
               Grados de libertad: {{ fmt4(resultado.repAbs.dof) }}
@@ -292,7 +292,7 @@
         <div class="col-12 col-md-6">
           <div class="border rounded p-3 bg-info bg-opacity-10 border-info">
             <div class="small text-muted">
-              <i class="bi bi-percent me-1"></i>u<sub>rep,pct</sub>
+              <i class="bi bi-percent me-1"></i>U &nbsp;<sub>Repetibilidad,pct</sub>
               <span class="badge bg-secondary ms-1">%</span>
             </div>
             <div class="fw-bold fs-4">
@@ -312,10 +312,10 @@
         <div class="col-12 col-md-6">
           <div class="border rounded p-3 bg-warning bg-opacity-10 border-warning">
             <div class="small text-muted">
-              <i class="bi bi-rulers me-1"></i>u<sub>reprod,abs</sub>
+              <i class="bi bi-rulers me-1"></i>U &nbsp;<sub>Reproducibilidad,abs</sub>
               <span class="badge bg-secondary ms-1">{{ resultado.unit || 'unidad' }}</span>
             </div>
-            <div class="fw-bold fs-4">{{ fmt4(resultado.reprodAbs.uncertainty) }}</div>
+            <div class="fw-bold fs-4">{{ fmt4(resultado.reprodAbs.uncertainty) }} {{ resultado.unit || 'unidad' }}</div>
             <div class="small text-muted">
               <i class="bi bi-diagram-3 me-1"></i>
               Grados de libertad: {{ fmt4(resultado.reprodAbs.dof) }}
@@ -325,7 +325,7 @@
         <div class="col-12 col-md-6">
           <div class="border rounded p-3 bg-warning bg-opacity-10 border-warning">
             <div class="small text-muted">
-              <i class="bi bi-percent me-1"></i>u<sub>reprod,pct</sub>
+              <i class="bi bi-percent me-1"></i>U &nbsp;<sub>Reproducibilidad,pct</sub>
               <span class="badge bg-secondary ms-1">%</span>
             </div>
             <div class="fw-bold fs-4">

@@ -247,3 +247,17 @@
     animation: none !important;
   }
 }
+
+.navbar-nav .nav-item.active > .nav-link i {
+  color: #fff !important;
+}
+
+/* 2) Items hijos del dropdown: cuando el <a class="dropdown-item"> está .active */
+.dropdown-item.active i {
+  color: #fff !important;
+}
+
+/* 3) También aplica al enlace "Inicio" y a cualquier .nav-link activo sin dropdown */
+.navbar-nav .nav-link.active i {
+  color: #fff !important;
+}

@@ -33,9 +33,7 @@ interface DataTableRaw {
 }
 
 interface EditState {
-  /** Copia "borrador" de las tablas mientras se edita. */
   tablas: DataTableRaw[];
-  /** Índice de tabla/fila/columna que se está editando (para foco visual). */
   foco: { ti: number; ri: number; key: string } | null;
 }
 
@@ -51,21 +49,31 @@ export class Adminhojadatos implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly hojaService = inject(HojadatosService);
 
-  // ── Estado ──
+  // ── Estado principal ──
   listaHojas: DataSheet[] = [];
   cargando = false;
+
+  // ── Filtros Avanzados ──
   textoBusqueda = '';
   filtroEquipo = '';
   filtroPt = '';
+  filtroCreadoPor = '';
+  fechaDesde = '';
+  fechaHasta = '';
+
+  // ── Opciones dinámicas de filtros ──
+  equiposUnicos: string[] = [];
+  ptsUnicos: string[] = [];
+  usuariosUnicos: string[] = [];
+
+  // ── Paginación ──
+  pagina = 1;
+  tamanoPagina = 25;
 
   generandoReporte = false;
   idExpandido: number | null = null;
   private tablasInternasExpandidas = new Set<string>();
-
   private eliminando = new Set<number>();
-
-  equiposUnicos: string[] = [];
-  ptsUnicos: string[] = [];
 
   vinculosPorHoja = new Map<number, VinculoCalDataSheet[]>();
   resultadosPorHoja = new Map<number, ResultadoModular[]>();
@@ -73,9 +81,18 @@ export class Adminhojadatos implements OnInit {
   cargandoVinculos = new Set<number>();
   cargandoResultados = new Set<number>();
 
-  /** Estado de edición por hoja: Map<id, EditState> */
   editStates = new Map<number, EditState>();
   guardando = new Set<number>();
+
+  // Diccionario opcional para traducir claves de incertidumbre a nombres
+  private readonly catalogoU: Record<string, string> = {
+    'U1': 'Calibración del Patrón',
+    'U2': 'Resolución del Equipo',
+    'U3': 'Deriva del Patrón',
+    'U4': 'Error de Cero',
+    'U5': 'Repetibilidad',
+    'U6': 'Reproducibilidad',
+  };
 
   constructor(
     private cdr: ChangeDetectorRef,
@@ -148,20 +165,39 @@ export class Adminhojadatos implements OnInit {
   private recalcularFiltros(): void {
     const equipos = new Set<string>();
     const pts = new Set<string>();
+    const usuarios = new Set<string>();
+
     for (const h of this.listaHojas) {
       if (h.equipment_id) equipos.add(String(h.equipment_id));
       if (h.pt) pts.add(String(h.pt));
+      if (h.created_by) usuarios.add(String(h.created_by));
     }
+
     this.equiposUnicos = Array.from(equipos).sort((a, b) => a.localeCompare(b, 'es'));
     this.ptsUnicos = Array.from(pts).sort((a, b) => a.localeCompare(b, 'es'));
+    this.usuariosUnicos = Array.from(usuarios).sort((a, b) => a.localeCompare(b, 'es'));
   }
 
-  // ── Filtros ──
+  // ── Filtros y Paginación ──
   get hojasFiltradas(): DataSheet[] {
+    const desde = this.fechaDesde ? new Date(this.fechaDesde + 'T00:00:00').getTime() : null;
+    const hasta = this.fechaHasta ? new Date(this.fechaHasta + 'T23:59:59').getTime() : null;
+
     return this.listaHojas.filter((h) => {
+      // Selects
       if (this.filtroEquipo && h.equipment_id !== this.filtroEquipo) return false;
       if (this.filtroPt && h.pt !== this.filtroPt) return false;
+      if (this.filtroCreadoPor && h.created_by !== this.filtroCreadoPor) return false;
 
+      // Fechas
+      if (desde || hasta) {
+        const fechaCreacion = h.created_at ? new Date(h.created_at).getTime() : null;
+        if (!fechaCreacion) return false;
+        if (desde && fechaCreacion < desde) return false;
+        if (hasta && fechaCreacion > hasta) return false;
+      }
+
+      // Texto
       if (!this.textoBusqueda.trim()) return true;
       const q = this.textoBusqueda.toLowerCase().trim();
       return (
@@ -173,57 +209,55 @@ export class Adminhojadatos implements OnInit {
     });
   }
 
-  // ── Expandir / colapsar ──
-  toggleDetalle(id: number | undefined): void {
-    if (id == null) return;
-    if (this.idExpandido === id) {
-      this.idExpandido = null;
-      return;
+  get totalPaginas(): number {
+    return Math.max(1, Math.ceil(this.hojasFiltradas.length / this.tamanoPagina));
+  }
+
+  get hojasPaginadas(): DataSheet[] {
+    const inicio = (this.pagina - 1) * this.tamanoPagina;
+    return this.hojasFiltradas.slice(inicio, inicio + this.tamanoPagina);
+  }
+
+  get resumenFiltros(): string {
+    const partes: string[] = [];
+    if (this.filtroEquipo) partes.push(`Equipo: ${this.filtroEquipo}`);
+    if (this.filtroPt) partes.push(`PT: ${this.filtroPt}`);
+    if (this.filtroCreadoPor) partes.push(`Autor: ${this.filtroCreadoPor}`);
+    if (this.fechaDesde || this.fechaHasta) {
+      partes.push(`Fecha: ${this.fechaDesde || '…'} a ${this.fechaHasta || '…'}`);
     }
-    // si hay una edición abierta en otra hoja, cancelarla
-    this.editStates.clear();
-    this.idExpandido = id;
-
-    this.cargarVinculos(id);
-    this.cargarUltimosResultados(id);
+    if (this.textoBusqueda.trim()) partes.push(`"${this.textoBusqueda.trim()}"`);
+    return partes.join(' · ');
   }
 
-  private cargarVinculos(id: number): void {
-    if (this.vinculosPorHoja.has(id) || this.cargandoVinculos.has(id)) return;
-    this.cargandoVinculos.add(id);
+  limpiarFiltros(): void {
+    this.textoBusqueda = '';
+    this.filtroEquipo = '';
+    this.filtroPt = '';
+    this.filtroCreadoPor = '';
+    this.fechaDesde = '';
+    this.fechaHasta = '';
+    this.pagina = 1;
     this.cdr.detectChanges();
-
-    this.hojaService.vinculosPorHoja(id).subscribe({
-      next: (v) => {
-        this.vinculosPorHoja.set(id, v ?? []);
-        this.cargandoVinculos.delete(id);
-        this.cdr.detectChanges();
-      },
-      error: () => {
-        this.vinculosPorHoja.set(id, []);
-        this.cargandoVinculos.delete(id);
-        this.cdr.detectChanges();
-      },
-    });
   }
 
-  private cargarUltimosResultados(id: number): void {
-    if (this.resultadosPorHoja.has(id) || this.cargandoResultados.has(id)) return;
-    this.cargandoResultados.add(id);
+  onFiltroChange(): void {
+    this.pagina = 1;
     this.cdr.detectChanges();
+  }
 
-    this.hojaService.ultimosResultadosPorHoja(id).subscribe({
-      next: (r) => {
-        this.resultadosPorHoja.set(id, r ?? []);
-        this.cargandoResultados.delete(id);
-        this.cdr.detectChanges();
-      },
-      error: () => {
-        this.resultadosPorHoja.set(id, []);
-        this.cargandoResultados.delete(id);
-        this.cdr.detectChanges();
-      },
-    });
+  irPagina(p: number): void {
+    if (p < 1 || p > this.totalPaginas) return;
+    this.pagina = p;
+    this.cdr.detectChanges();
+  }
+
+  anterior(): void {
+    this.irPagina(this.pagina - 1);
+  }
+
+  siguiente(): void {
+    this.irPagina(this.pagina + 1);
   }
 
   // ── Helpers del data sheet ──
@@ -231,6 +265,27 @@ export class Adminhojadatos implements OnInit {
     const data = this.hojaService.parseData<any>(h);
     const tables = data?.['Data Table'];
     return Array.isArray(tables) ? tables : [];
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  // NUEVO: PARSEO ESTÉTICO DE CLAVE_U
+  // ═══════════════════════════════════════════════════════════════════
+  formatoClaveU(clave: string | undefined | null): string {
+    if (!clave) return 'Sin título';
+
+    // 1. Si existe en el diccionario, devolver el nombre completo
+    const busca = clave.trim().toUpperCase();
+    if (this.catalogoU[busca]) {
+      return `${busca} — ${this.catalogoU[busca]}`;
+    }
+
+    // 2. Si es un código tipo "U5", "U10", devolver un formato limpio
+    if (/^U\d+$/i.test(busca)) {
+      return `Incertidumbre ${busca}`;
+    }
+
+    // 3. Si ya tiene un nombre descriptivo, capitalizar la primera letra
+    return clave.charAt(0).toUpperCase() + clave.slice(1);
   }
 
   propiedadesTabla(t: DataTableRaw): Array<{ key: string; value: string }> {
@@ -246,7 +301,6 @@ export class Adminhojadatos implements OnInit {
     return out;
   }
 
-
   columnasDe(t: DataTableRaw): Array<{ key: string; label: string; unit?: string }> {
     return (t.columns ?? []).map((c) => ({
       key: c.key,
@@ -254,17 +308,18 @@ export class Adminhojadatos implements OnInit {
       unit: c.unit,
     }));
   }
+
   valorDe(row: DataRow, key: string): string {
     const v = row?.[key];
     if (v === null || v === undefined) return '';
     return typeof v === 'object' ? JSON.stringify(v) : String(v);
   }
+
   // ── Edición inline ──
   estaEditando(h: DataSheet): boolean {
     return h.id != null && this.editStates.has(h.id);
   }
 
-  /** Tablas a renderizar: las del "borrador" si está editando, si no las originales. */
   tablasVisibles(h: DataSheet): DataTableRaw[] {
     const state = h.id != null ? this.editStates.get(h.id) : undefined;
     return state ? state.tablas : this.tablasDe(h);
@@ -272,10 +327,7 @@ export class Adminhojadatos implements OnInit {
 
   iniciarEdicion(h: DataSheet): void {
     if (h.id == null) return;
-
-    // Clonar profundamente el data sheet para no tocar el original
     const tablas = JSON.parse(JSON.stringify(this.tablasDe(h))) as DataTableRaw[];
-
     this.editStates.set(h.id, { tablas, foco: null });
     this.cdr.detectChanges();
   }
@@ -290,12 +342,9 @@ export class Adminhojadatos implements OnInit {
     if (h.id == null) return;
     const state = this.editStates.get(h.id);
     if (!state) return;
-
     const tabla = state.tablas[ti];
     const fila = tabla?.rows?.[ri];
     if (!fila) return;
-
-    // Preservar null si el usuario dejó vacío
     fila[key] = value === '' ? null : value;
     state.foco = { ti, ri, key };
     this.cdr.detectChanges();
@@ -306,60 +355,50 @@ export class Adminhojadatos implements OnInit {
     const state = this.editStates.get(h.id);
     if (!state) return;
 
-    // Reconstruir el JSON del data sheet
     const dataSheet = { 'Data Table': state.tablas };
-
     this.guardando.add(h.id);
     this.cdr.detectChanges();
 
-    this.hojaService
-      .actualizar(h.id, { data: dataSheet } as any)
-      .subscribe({
-        next: (hojaActualizada: DataSheet) => {
-          // Reemplazar la hoja en la lista con la respuesta del backend
-          this.listaHojas = this.listaHojas.map((x) =>
-            x.id === h.id ? { ...x, ...hojaActualizada } : x
-          );
-          this.editStates.delete(h.id!);
-          this.guardando.delete(h.id!);
-          this.cdr.detectChanges();
-          this.alert.success('Cambios guardados correctamente.', 'Guardado');
-        },
-        error: (err) => {
-          this.guardando.delete(h.id!);
-          this.cdr.detectChanges();
-          this.alert.error(
-            err?.error?.message || 'No se pudieron guardar los cambios.',
-            'Error al guardar'
-          );
-        },
-      });
+    this.hojaService.actualizar(h.id, { data: dataSheet } as any).subscribe({
+      next: (hojaActualizada: DataSheet) => {
+        this.listaHojas = this.listaHojas.map((x) =>
+          x.id === h.id ? { ...x, ...hojaActualizada } : x
+        );
+        this.editStates.delete(h.id!);
+        this.guardando.delete(h.id!);
+        this.cdr.detectChanges();
+        this.alert.success('Cambios guardados correctamente.', 'Guardado');
+      },
+      error: (err) => {
+        this.guardando.delete(h.id!);
+        this.cdr.detectChanges();
+        this.alert.error(
+          err?.error?.message || 'No se pudieron guardar los cambios.',
+          'Error al guardar'
+        );
+      },
+    });
   }
 
   // ── Getters tipados para el template ──
   createdAtDe(h: DataSheet): string | null {
     return (h as any)?.created_at ?? null;
   }
-
   createdByDe(h: DataSheet): string {
     return (h as any)?.created_by ?? '—';
   }
-
   updatedAtDe(h: DataSheet): string | null {
     return (h as any)?.updated_at ?? null;
   }
-
   updatedByDe(h: DataSheet): string {
     return (h as any)?.updated_by ?? '—';
   }
 
-   calibracionIdDe(v: VinculoCalDataSheet): string | number {
-    // El backend devuelve calc_id
+  calibracionIdDe(v: VinculoCalDataSheet): string | number {
     return (v as any)?.calc_id ?? '—';
   }
 
   commentsDeVinculo(v: VinculoCalDataSheet): string {
-    // Como no hay campo de comentarios, mostramos el nombre de la incertidumbre o el id de la hoja
     const uName = (v as any)?.u_name;
     const uClave = (v as any)?.u_clave;
     if (uName && uClave) return `${uName} (${uClave})`;
@@ -367,14 +406,11 @@ export class Adminhojadatos implements OnInit {
     return `Hoja #${(v as any)?.data_sheet_id ?? '?'}`;
   }
 
-  // Para los resultados / presupuesto
   labelDeResultado(r: ResultadoModular): string {
-    // El backend de resultados puede devolver la clave (ej. U5) o un nombre
     return (r as any)?.u_clave ?? (r as any)?.clave ?? (r as any)?.label ?? (r as any)?.key ?? 'Incertidumbre';
   }
 
   valorDeResultado(r: ResultadoModular): string | number {
-    // El backend devuelve 'uncertainty' o 'value'
     return (r as any)?.uncertainty ?? (r as any)?.value ?? (r as any)?.resultado ?? '—';
   }
 
@@ -410,20 +446,12 @@ export class Adminhojadatos implements OnInit {
     return Math.max(0, Math.floor((Date.now() - t) / 86400000));
   }
 
-  claseDias(dias: number): string {
-    if (dias < 30) return 'text-success';
-    if (dias < 365) return 'text-warning';
-    return 'text-danger';
-  }
-
   trackByHojaId(_: number, h: DataSheet): number {
     return Number(h.id);
   }
 
-  // Método para alternar
   toggleTablaInterna(hojaId: number | undefined, tablaIndex: number): void {
     if (hojaId == null) return;
-
     const key = `${hojaId}-${tablaIndex}`;
     if (this.tablasInternasExpandidas.has(key)) {
       this.tablasInternasExpandidas.delete(key);
@@ -433,9 +461,56 @@ export class Adminhojadatos implements OnInit {
     this.cdr.detectChanges();
   }
 
-  // Método de verificación (te sugiero que esta sea la única condición):
   estaTablaExpandida(hojaId: number, tablaIndex: number): boolean {
     return this.tablasInternasExpandidas.has(`${hojaId}-${tablaIndex}`);
+  }
+
+  toggleDetalle(id: number | undefined): void {
+    if (id == null) return;
+    if (this.idExpandido === id) {
+      this.idExpandido = null;
+      return;
+    }
+    this.editStates.clear();
+    this.idExpandido = id;
+    this.cargarVinculos(id);
+    this.cargarUltimosResultados(id);
+  }
+
+  private cargarVinculos(id: number): void {
+    if (this.vinculosPorHoja.has(id) || this.cargandoVinculos.has(id)) return;
+    this.cargandoVinculos.add(id);
+    this.cdr.detectChanges();
+    this.hojaService.vinculosPorHoja(id).subscribe({
+      next: (v) => {
+        this.vinculosPorHoja.set(id, v ?? []);
+        this.cargandoVinculos.delete(id);
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.vinculosPorHoja.set(id, []);
+        this.cargandoVinculos.delete(id);
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  private cargarUltimosResultados(id: number): void {
+    if (this.resultadosPorHoja.has(id) || this.cargandoResultados.has(id)) return;
+    this.cargandoResultados.add(id);
+    this.cdr.detectChanges();
+    this.hojaService.ultimosResultadosPorHoja(id).subscribe({
+      next: (r) => {
+        this.resultadosPorHoja.set(id, r ?? []);
+        this.cargandoResultados.delete(id);
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.resultadosPorHoja.set(id, []);
+        this.cargandoResultados.delete(id);
+        this.cdr.detectChanges();
+      },
+    });
   }
 
   // ── Acciones CRUD ──
@@ -470,6 +545,7 @@ export class Adminhojadatos implements OnInit {
         this.listaHojas = this.listaHojas.filter((h) => h.id !== id);
         this.eliminando.delete(id);
         this.cargando = false;
+        this.recalcularFiltros();
         this.cdr.detectChanges();
         this.alert.success(`Hoja "${identificador}" eliminada.`, 'Eliminada');
       },
@@ -488,7 +564,6 @@ export class Adminhojadatos implements OnInit {
   cargarPresupuesto(h: DataSheet): void {
     if (h.id == null || !h.equipment_id || !h.pt) return;
     if (this.presupuestoPorHoja.has(h.id)) return;
-
     this.hojaService.presupuesto(h.equipment_id, h.pt).subscribe({
       next: (r) => {
         this.presupuestoPorHoja.set(h.id!, r ?? []);
@@ -551,7 +626,9 @@ export class Adminhojadatos implements OnInit {
     });
   }
 
-  // ── Reportes PDF ──
+  // ── Reportes PDF (Sin cambios, pero mantén tus métodos) ──
+  // [Mantén aquí tus métodos: getLogoBase64, generarReporteGeneral, generarReporteIndividual, volver, trackByIndex]
+
   private async getLogoBase64(): Promise<string | null> {
     try {
       const res = await fetch('/gestion_certificados/logo.png');
@@ -566,16 +643,15 @@ export class Adminhojadatos implements OnInit {
   }
 
   async generarReporteGeneral(): Promise<void> {
+    // [Mismo código que tenías]
     if (this.generandoReporte) return;
     const datos = this.hojasFiltradas;
     if (datos.length === 0) {
       this.alert.warning('No hay hojas para incluir en el reporte.', 'Sin datos');
       return;
     }
-
     this.generandoReporte = true;
     this.cdr.detectChanges();
-
     try {
       const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       const ahora = new Date();
@@ -633,12 +709,11 @@ export class Adminhojadatos implements OnInit {
   }
 
   async generarReporteIndividual(h: DataSheet): Promise<void> {
+    // [Mismo código que tenías]
     this.idExpandido = null;
     if (this.generandoReporte) return;
-
     this.generandoReporte = true;
     this.cdr.detectChanges();
-
     try {
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const ahora = new Date();
@@ -686,7 +761,7 @@ export class Adminhojadatos implements OnInit {
       } else {
         for (let i = 0; i < tablas.length; i++) {
           const t = tablas[i];
-          const titulo = `${i + 1}. ${t.clave_u ?? 'Tabla'} (${t.unit ?? 's/u'}) — ref: ${t.ref_value ?? '—'}`;
+          const titulo = `${i + 1}. ${this.formatoClaveU(t.clave_u)} (${t.unit ?? 's/u'}) — ref: ${t.ref_value ?? '—'}`;
           const cols = this.columnasDe(t);
           const headers = cols.map((c) => c.label + (c.unit ? ` (${c.unit})` : ''));
           const body = (t.rows ?? []).map((row) => cols.map((c) => this.valorDe(row, c.key)));

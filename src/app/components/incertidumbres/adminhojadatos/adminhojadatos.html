@@ -6,13 +6,10 @@
       <i class="bi bi-clipboard-data-fill me-1"></i> Administración de Hojas de Datos
     </h2>
     <div class="d-flex gap-2">
-      <button
-        type="button"
-        class="btn btn-outline-primary shadow-sm px-3"
+      <button type="button" class="btn btn-outline-primary shadow-sm px-3"
         (click)="generarReporteGeneral()"
         [disabled]="cargando || generandoReporte || hojasFiltradas.length === 0"
-        title="Generar PDF general con todas las hojas filtradas"
-      >
+        title="Generar PDF general con todas las hojas filtradas">
         <span *ngIf="!generandoReporte">
           <i class="bi bi-file-earmark-pdf-fill me-1"></i> Reporte general
         </span>
@@ -26,47 +23,80 @@
     </div>
   </div>
 
-  <!-- Panel de Búsqueda y Filtros -->
+  <!-- ===================== PANEL DE FILTROS AVANZADOS ===================== -->
   <div class="card shadow-sm mb-4 border-0">
     <div class="card-body">
-      <div class="row g-3 align-items-center">
-        <div class="col-md-5">
-          <label class="form-label fw-bold small text-secondary">
+
+      <!-- Fila 1: Búsqueda y Selects -->
+      <div class="row g-2 align-items-end mb-2">
+        <div class="col-12 col-md-4">
+          <label class="form-label fw-bold small text-secondary mb-1">
             <i class="bi bi-search me-1"></i>Buscar Hoja
           </label>
-          <input
-            type="text"
-            class="form-control"
-            placeholder="Buscar por Equipo, PT, Creador o ID..."
-            [(ngModel)]="textoBusqueda"
-          />
+          <input type="text" class="form-control form-control-sm"
+            placeholder="ID, equipo, PT o creador…"
+            [(ngModel)]="textoBusqueda" (ngModelChange)="onFiltroChange()" />
         </div>
-        <div class="col-md-3">
-          <label class="form-label fw-bold small text-secondary">
-            <i class="bi bi-cpu me-1"></i>Filtrar por Equipo
+        <div class="col-6 col-md-2">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-cpu me-1"></i>Equipo
           </label>
-          <select class="form-select" [(ngModel)]="filtroEquipo">
-            <option value="">Todos los equipos</option>
+          <select class="form-select form-select-sm" [(ngModel)]="filtroEquipo" (ngModelChange)="onFiltroChange()">
+            <option value="">Todos</option>
             <option *ngFor="let e of equiposUnicos" [value]="e">{{ e }}</option>
           </select>
         </div>
-        <div class="col-md-4">
-          <label class="form-label fw-bold small text-secondary">
-            <i class="bi bi-journal-code me-1"></i>Filtrar por PT
+        <div class="col-6 col-md-2">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-journal-code me-1"></i>PT
           </label>
-          <select class="form-select" [(ngModel)]="filtroPt">
-            <option value="">Todos los PTs</option>
+          <select class="form-select form-select-sm" [(ngModel)]="filtroPt" (ngModelChange)="onFiltroChange()">
+            <option value="">Todos</option>
             <option *ngFor="let p of ptsUnicos" [value]="p">{{ p }}</option>
           </select>
         </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-person me-1"></i>Autor (Creador)
+          </label>
+          <select class="form-select form-select-sm" [(ngModel)]="filtroCreadoPor" (ngModelChange)="onFiltroChange()">
+            <option value="">Todos</option>
+            <option *ngFor="let u of usuariosUnicos" [value]="u">{{ u }}</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-2 d-flex justify-content-end align-items-end">
+          <button type="button" class="btn btn-sm btn-outline-secondary w-100"
+            (click)="limpiarFiltros()"
+            [disabled]="!textoBusqueda && !filtroEquipo && !filtroPt && !filtroCreadoPor && !fechaDesde && !fechaHasta">
+            <i class="bi bi-x-circle me-1"></i>Limpiar
+          </button>
+        </div>
       </div>
-      <div class="row g-2 mt-2 small text-secondary">
-        <div class="col-auto">
-          <span class="badge bg-secondary">
-            <i class="bi bi-files me-1"></i>Total: {{ hojasFiltradas.length }}
+
+      <!-- Fila 2: Fechas -->
+      <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-3">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-calendar-event me-1"></i>Creado desde
+          </label>
+          <input type="date" class="form-control form-control-sm" [(ngModel)]="fechaDesde" (ngModelChange)="onFiltroChange()">
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-calendar-event me-1"></i>Creado hasta
+          </label>
+          <input type="date" class="form-control form-control-sm" [(ngModel)]="fechaHasta" (ngModelChange)="onFiltroChange()">
+        </div>
+
+        <div class="col-12 col-md-6 d-flex align-items-end justify-content-md-end">
+          <span class="small text-secondary me-3">
+            <i class="bi bi-funnel me-1"></i>
+            Mostrando {{ hojasFiltradas.length }} de {{ listaHojas.length }}
+            <span *ngIf="resumenFiltros" class="text-muted"> ({{ resumenFiltros }})</span>
           </span>
         </div>
       </div>
+
     </div>
   </div>
 
@@ -91,9 +121,10 @@
           </tr>
         </thead>
         <tbody>
-          <ng-container *ngFor="let h of hojasFiltradas; trackBy: trackByHojaId">
+          <!-- Se itera con hojasPaginadas -->
+          <ng-container *ngFor="let h of hojasPaginadas; trackBy: trackByHojaId">
 
-            <!-- Fila Principal del Registro -->
+            <!-- Fila Principal -->
             <tr class="align-middle" style="cursor: pointer;" (click)="toggleDetalle(h.id)">
               <td class="fw-bold">{{ h.id }}</td>
               <td>
@@ -112,25 +143,20 @@
               </td>
               <td class="text-center">
                 <div class="btn-group btn-group-sm">
-                  <button
-                    type="button"
-                    class="btn"
+                  <button type="button" class="btn"
                     [ngClass]="idExpandido === h.id ? 'btn-secondary' : 'btn-outline-primary'"
-                    (click)="$event.stopPropagation(); toggleDetalle(h.id)"
-                  >
-                    <i class="bi me-1"
-                       [ngClass]="idExpandido === h.id ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+                    (click)="$event.stopPropagation(); toggleDetalle(h.id)">
+                    <i class="bi me-1" [ngClass]="idExpandido === h.id ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
                     {{ idExpandido === h.id ? 'Ocultar opciones' : 'Mostrar opciones' }}
                   </button>
                 </div>
               </td>
             </tr>
 
-            <!-- Fila Inferior Desplegable -->
+            <!-- Fila Desplegable -->
             <tr *ngIf="idExpandido === h.id" class="table-light">
               <td colspan="5" class="p-4">
                 <div class="card border-secondary shadow-sm">
-
                   <!-- Header del Panel -->
                   <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
                     <span class="fw-bold">
@@ -138,33 +164,25 @@
                     </span>
                     <span class="badge bg-black">ID: {{ h.id }}</span>
                   </div>
-
                   <div class="card-body">
 
                     <!-- Tarjetas de Información -->
                     <div class="row g-3 mb-4">
-                      <!-- Equipo -->
                       <div class="col-md-3">
                         <div class="card border shadow-sm h-100">
                           <div class="card-body p-3 d-flex align-items-center">
-                            <div class="me-3 fs-5 text-dark">
-                              <i class="bi bi-cpu"></i>
-                            </div>
+                            <div class="me-3 fs-5 text-dark"><i class="bi bi-cpu"></i></div>
                             <div class="overflow-hidden">
-                              <small class="text-muted d-block text-u+ppercase fw-bold">Equipo</small>
+                              <small class="text-muted d-block text-uppercase fw-bold">Equipo</small>
                               <span class="fw-bold text-truncate d-block" [title]="h.equipment_id">{{ h.equipment_id || '—' }}</span>
                             </div>
                           </div>
                         </div>
                       </div>
-
-                      <!-- PT -->
                       <div class="col-md-3">
                         <div class="card border shadow-sm h-100">
                           <div class="card-body p-3 d-flex align-items-center">
-                            <div class="me-3 fs-5 text-dark">
-                              <i class="bi bi-journal-code"></i>
-                            </div>
+                            <div class="me-3 fs-5 text-dark"><i class="bi bi-journal-code"></i></div>
                             <div class="overflow-hidden">
                               <small class="text-muted d-block text-uppercase fw-bold">PT</small>
                               <span class="fw-bold text-truncate d-block" [title]="h.pt">{{ h.pt || '—' }}</span>
@@ -172,14 +190,10 @@
                           </div>
                         </div>
                       </div>
-
-                      <!-- Tablas -->
                       <div class="col-md-3">
                         <div class="card border shadow-sm h-100">
                           <div class="card-body p-3 d-flex align-items-center">
-                            <div class="me-3 fs-5 text-dark">
-                              <i class="bi bi-table"></i>
-                            </div>
+                            <div class="me-3 fs-5 text-dark"><i class="bi bi-table"></i></div>
                             <div class="overflow-hidden">
                               <small class="text-muted d-block text-uppercase fw-bold">Tablas</small>
                               <span class="fw-bold text-truncate d-block">{{ tablasDe(h).length }}</span>
@@ -187,14 +201,10 @@
                           </div>
                         </div>
                       </div>
-
-                      <!-- Referencia / Unidad -->
                       <div class="col-md-3" *ngIf="tablasDe(h).length > 0">
                         <div class="card border shadow-sm h-100">
                           <div class="card-body p-3 d-flex align-items-center">
-                            <div class="me-3 fs-5 text-dark">
-                              <i class="bi bi-bullseye"></i>
-                            </div>
+                            <div class="me-3 fs-5 text-dark"><i class="bi bi-bullseye"></i></div>
                             <div class="overflow-hidden">
                               <small class="text-muted d-block text-uppercase fw-bold">Ref. / Unidad</small>
                               <span class="fw-bold text-truncate d-block">
@@ -207,7 +217,7 @@
                       </div>
                     </div>
 
-                    <!-- Datos generales de la hoja -->
+                    <!-- Datos generales -->
                     <div class="row g-3 mb-4">
                       <div class="col-md-6">
                         <ul class="list-group list-group-flush">
@@ -236,95 +246,85 @@
                               <i class="bi bi-clock-history me-1 text-dark"></i>
                               <strong>Tiempo transcurrido:</strong> Hace {{ diasDesde(updatedAtDe(h)) }} día(s)
                             </div>
-                            <div class="small text-dark">
-                              <i class="bi bi-info-circle me-1"></i> Estado de actualización
-                            </div>
                           </div>
                         </div>
                       </div>
                     </div>
 
-                    <!-- ACORDEÓN DE TABLAS INTERNAS (DATA TABLE) -->
+                    <!-- Acordeón de Tablas Internas -->
+                    <div class="row g-3 mt-2" *ngIf="tablasDe(h).length > 0">
+                      <div class="col-md-12">
+                        <h6 class="fw-bold text-secondary border-bottom pb-2 mb-3">
+                          <i class="bi bi-table me-1"></i> Contenido del Data Sheet ({{ tablasDe(h).length }})
+                        </h6>
 
-                  <div class="row g-3 mt-2" *ngIf="tablasDe(h).length > 0">
-                    <div class="col-md-12">
-                      <h6 class="fw-bold text-secondary border-bottom pb-2 mb-3">
-                        <i class="bi bi-table me-1"></i> Contenido del Data Sheet ({{ tablasDe(h).length }})
-                      </h6>
-
-                      <!-- Bucle de Tablas -->
-                      <div *ngFor="let t of tablasDe(h); let ti = index" class="card mb-3 shadow-sm border-0">
-
-                        <!-- Header del Acordeón (Botón) -->
-                        <div class="card-header bg-light d-flex justify-content-between align-items-center"
-                            style="cursor: pointer;"
-                            (click)="$event.stopPropagation(); toggleTablaInterna(h.id, ti)">
-                          <div class="d-flex align-items-center gap-2">
-                            <i class="bi"
-                              [ngClass]="estaTablaExpandida(h.id!, ti) ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
-                            <span class="badge bg-dark">{{ ti + 1 }}</span>
-                            <span class="fw-bold text-dark">{{ t.clave_u || 'Tabla sin título' }}</span>
+                        <div *ngFor="let t of tablasDe(h); let ti = index" class="card mb-3 shadow-sm border-0">
+                          <!-- Header del Acordeón -->
+                          <div class="card-header bg-light d-flex justify-content-between align-items-center"
+                              style="cursor: pointer;"
+                              (click)="$event.stopPropagation(); toggleTablaInterna(h.id, ti)">
+                            <div class="d-flex align-items-center gap-2">
+                              <i class="bi" [ngClass]="estaTablaExpandida(h.id!, ti) ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+                              <span class="badge bg-dark">{{ ti + 1 }}</span>
+                              <!-- PARSEO ESTÉTICO DE CLAVE_U -->
+                              <span class="fw-bold text-dark">{{ formatoClaveU(t.clave_u) }}</span>
+                            </div>
+                            <div class="d-flex gap-2">
+                              <span class="badge bg-info text-dark small">
+                                <i class="bi bi-bullseye me-1"></i>Ref: {{ t.ref_value ?? '—' }}
+                              </span>
+                              <span class="badge bg-warning text-dark small">
+                                <i class="bi bi-rulers me-1"></i>{{ t.unit || 's/u' }}
+                              </span>
+                            </div>
                           </div>
-                          <div class="d-flex gap-2">
-                            <span class="badge bg-info text-dark small">
-                              <i class="bi bi-bullseye me-1"></i>Ref: {{ t.ref_value ?? '—' }}
-                            </span>
-                            <span class="badge bg-warning text-dark small">
-                              <i class="bi bi-rulers me-1"></i>{{ t.unit || 's/u' }}
-                            </span>
-                          </div>
-                        </div>
 
-                        <!-- Body del Acordeón (Usando *ngIf para colapsar) -->
-                        <div class="card-body p-2 border-top" *ngIf="estaTablaExpandida(h.id!, ti)">
+                          <!-- Body del Acordeón -->
+                          <div class="card-body p-2 border-top" *ngIf="estaTablaExpandida(h.id!, ti)">
+                            <p *ngIf="t.comments" class="small text-muted mb-2 bg-light p-2 rounded border-start border-3 border-secondary">
+                              <i class="bi bi-chat-left-text me-1"></i>{{ t.comments }}
+                            </p>
 
-                          <p *ngIf="t.comments" class="small text-muted mb-2 bg-light p-2 rounded border-start border-3 border-secondary">
-                            <i class="bi bi-chat-left-text me-1"></i>{{ t.comments }}
-                          </p>
-
-                          <!-- Propiedades variadas del JSON -->
-                          <div class="row g-2 mb-3" *ngIf="propiedadesTabla(t).length > 0">
-                            <div *ngFor="let p of propiedadesTabla(t)" class="col-md-4 col-lg-3">
-                              <div class="border rounded p-2 h-100 bg-light">
-                                <small class="text-muted d-block text-uppercase fw-bold" style="font-size: 0.7rem;">{{ p.key }}</small>
-                                <span class="fw-semibold text-break small">{{ p.value }}</span>
+                            <div class="row g-2 mb-3" *ngIf="propiedadesTabla(t).length > 0">
+                              <div *ngFor="let p of propiedadesTabla(t)" class="col-md-4 col-lg-3">
+                                <div class="border rounded p-2 h-100 bg-light">
+                                  <small class="text-muted d-block text-uppercase fw-bold" style="font-size: 0.7rem;">{{ p.key }}</small>
+                                  <span class="fw-semibold text-break small">{{ p.value }}</span>
+                                </div>
                               </div>
                             </div>
-                          </div>
 
-                          <!-- Tabla de datos interna -->
-                          <div class="table-responsive border rounded">
-                            <table class="table table-sm table-hover table-bordered align-middle mb-0">
-                              <thead class="table-secondary">
-                                <tr>
-                                  <th style="width: 40px;" class="text-center"></th>
-                                  <th *ngFor="let col of columnasDe(t)">
-                                    {{ col.label }}
-                                    <small *ngIf="col.unit" class="text-muted fw-normal">({{ col.unit }})</small>
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                <tr *ngFor="let row of t.rows; let ri = index">
-                                  <td class="text-center text-muted small bg-light">{{ ri + 1 }}</td>
-                                  <td *ngFor="let col of columnasDe(t)">
-                                    {{ valorDe(row, col.key) }}
-                                  </td>
-                                </tr>
-                                <tr *ngIf="!t.rows || t.rows.length === 0">
-                                  <td [attr.colspan]="columnasDe(t).length + 1" class="text-center text-muted small py-3">
-                                    <i class="bi bi-info-circle me-1"></i>Sin filas en esta tabla.
-                                  </td>
-                                </tr>
-                              </tbody>
-                            </table>
+                            <div class="table-responsive border rounded">
+                              <table class="table table-sm table-hover table-bordered align-middle mb-0">
+                                <thead class="table-secondary">
+                                  <tr>
+                                    <th style="width: 40px;" class="text-center"></th>
+                                    <th *ngFor="let col of columnasDe(t)">
+                                      {{ col.label }}
+                                      <small *ngIf="col.unit" class="text-muted fw-normal">({{ col.unit }})</small>
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  <tr *ngFor="let row of t.rows; let ri = index">
+                                    <td class="text-center text-muted small bg-light">{{ ri + 1 }}</td>
+                                    <td *ngFor="let col of columnasDe(t)">
+                                      {{ valorDe(row, col.key) }}
+                                    </td>
+                                  </tr>
+                                  <tr *ngIf="!t.rows || t.rows.length === 0">
+                                    <td [attr.colspan]="columnasDe(t).length + 1" class="text-center text-muted small py-3">
+                                      <i class="bi bi-info-circle me-1"></i>Sin filas en esta tabla.
+                                    </td>
+                                  </tr>
+                                </tbody>
+                              </table>
+                            </div>
                           </div>
-
                         </div>
                       </div>
                     </div>
-                  </div>
-                    <!-- Mensaje si no hay tablas -->
+
                     <div class="row g-3 mt-2" *ngIf="tablasDe(h).length === 0">
                       <div class="col-md-12">
                         <div class="alert alert-info py-2 mb-0 small">
@@ -361,37 +361,20 @@
                       </ng-template>
                     </div>
 
-                    <!-- Botones de acción (Idénticos al de certificados) -->
+                    <!-- Botones de acción -->
                     <div class="mt-4 d-flex justify-content-between align-items-center">
-                      <!-- Botón Izquierdo -->
-                      <button
-                        type="button"
-                        class="btn btn-outline-danger"
-                        (click)="eliminarHoja(h.id)"
-                        [disabled]="cargando"
-                        title="Eliminar Hoja de Datos"
-                      >
+                      <button type="button" class="btn btn-outline-danger"
+                        (click)="eliminarHoja(h.id)" [disabled]="cargando" title="Eliminar Hoja de Datos">
                         <i class="bi bi-archive me-1"></i> Eliminar Hoja
                       </button>
-
-                      <!-- Grupo Derecho -->
                       <div class="d-flex gap-2">
-                        <button
-                          type="button"
-                          class="btn btn-outline-warning"
-                          (click)="editarHoja(h)"
-                          title="Editar Hoja en el Editor Completo"
-                        >
+                        <button type="button" class="btn btn-outline-warning"
+                          (click)="editarHoja(h)" title="Editar Hoja en el Editor Completo">
                           <i class="bi bi-pencil-square me-1"></i> Editar Hoja
                         </button>
-
-                        <button
-                          type="button"
-                          class="btn btn-outline-success"
-                          (click)="generarReporteIndividual(h)"
-                          [disabled]="generandoReporte"
-                          title="Generar PDF con el data sheet completo"
-                        >
+                        <button type="button" class="btn btn-outline-success"
+                          (click)="generarReporteIndividual(h)" [disabled]="generandoReporte"
+                          title="Generar PDF con el data sheet completo">
                           <i class="bi bi-file-earmark-pdf me-1"></i> Reporte
                         </button>
                       </div>
@@ -404,13 +387,35 @@
           </ng-container>
 
           <!-- Sin resultados -->
-          <tr *ngIf="hojasFiltradas.length === 0">
+          <tr *ngIf="hojasPaginadas.length === 0">
             <td colspan="5" class="text-center py-4 text-muted">
               <i class="bi bi-search me-1"></i> No se encontraron hojas de datos con los criterios seleccionados.
             </td>
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- Paginación -->
+    <div class="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2 small">
+      <span class="text-muted">
+        Página {{ pagina }} de {{ totalPaginas }} · {{ hojasFiltradas.length }} resultado(s)
+      </span>
+      <div class="d-flex gap-1 align-items-center">
+        <button class="btn btn-sm btn-outline-secondary" (click)="anterior()" [disabled]="pagina <= 1">
+          <i class="bi bi-chevron-left"></i>
+        </button>
+        <button class="btn btn-sm btn-outline-secondary" (click)="siguiente()" [disabled]="pagina >= totalPaginas">
+          <i class="bi bi-chevron-right"></i>
+        </button>
+        <select class="form-select form-select-sm ms-2" style="width: auto;"
+                [(ngModel)]="tamanoPagina" (ngModelChange)="onFiltroChange()">
+          <option [ngValue]="10">10 / pág.</option>
+          <option [ngValue]="25">25 / pág.</option>
+          <option [ngValue]="50">50 / pág.</option>
+          <option [ngValue]="100">100 / pág.</option>
+        </select>
+      </div>
     </div>
   </div>
 </div>

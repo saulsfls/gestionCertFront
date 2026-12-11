@@ -1,5 +1,10 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
-import { ApiResponse, Certificado, CertificadoData, ResultTable } from '../../../models/certificado.models';
+import {
+  ApiResponse,
+  Certificado,
+  CertificadoData,
+  ResultTable,
+} from '../../../models/certificado.models';
 import { Router } from '@angular/router';
 import { CertService } from '../../../services/database/home/cert.service';
 import { FiltroEstado } from '../viewcert/viewcert';
@@ -13,6 +18,11 @@ interface CampoResumen {
   clave: keyof Certificado | 'estado' | 'data';
 }
 
+interface OpcionFiltro {
+  key: string;
+  label: string;
+}
+
 @Component({
   selector: 'app-listcert',
   standalone: true,
@@ -21,30 +31,42 @@ interface CampoResumen {
   styleUrl: './listcert.css',
 })
 export class Listcert implements OnInit {
-
   private readonly alert = inject(AlertService);
 
-  // Lista principal de certificados
+  // Lista principal
   listaCertificados: Certificado[] = [];
 
-  // Estado de la vista
+  // Estado
   cargando = false;
 
-  // Filtros de búsqueda
+  // ── Filtros ──
   textoBusqueda = '';
   filtroEstado: FiltroEstado = 'todos';
+  filtroEquipo = '';
+  filtroEntidad = '';
+  filtroTipoCert = '';
+  fechaCalDesde = '';
+  fechaCalHasta = '';
+  fechaCcDesde = '';
+  fechaCcHasta = '';
 
-  // Control de expansión de fila para mostrar resumen rápido
+  // ── Opciones dinámicas ──
+  equiposDisponibles: OpcionFiltro[] = [];
+  entidadesDisponibles: OpcionFiltro[] = [];
+  tiposCertDisponibles: OpcionFiltro[] = [];
+
+  // ── Paginación ──
+  pagina = 1;
+  tamanoPagina = 25;
+
+  // Expansión
   idExpandido: number | string | null = null;
-
-  // Certificado seleccionado para expandir
   certificadoSeleccionado: Certificado | null = null;
 
-  // Modal de edición rápida
+  // Modal
   certificadoEdicion: Certificado | null = null;
   jsonEdicionTexto = '';
 
-  // Bandera para evitar doble desactivación
   private desactivando: Set<string | number> = new Set();
 
   constructor(
@@ -57,50 +79,172 @@ export class Listcert implements OnInit {
     this.obtenerCertificados();
   }
 
-
-  // Navegación
-
+  // ── Navegación ──
   editarCertificado(id: number | string | undefined): void {
     if (!id) return;
     this.router.navigate(['/edit-cert', id]);
   }
-
   administrarCertificado(): void {
     this.router.navigate(['/admin-cert']);
   }
-
   detalleCertificado(id: number | string | undefined): void {
     if (!id) return;
     this.router.navigate(['/view-cert', id]);
   }
 
+  // ── Opciones dinámicas ──
+  private actualizarOpcionesFiltro(): void {
+    const eq = new Set<string>();
+    const ent = new Set<string>();
+    const tip = new Set<string>();
 
-  // Filtro reactivo
+    for (const c of this.listaCertificados) {
+      const e = String(c.equipment_id ?? '').trim();
+      if (e) eq.add(e);
+      const en = String(c.entity ?? '').trim();
+      if (en) ent.add(en);
+      const ti = String(c.cert_type ?? '').trim();
+      if (ti) tip.add(ti);
+    }
 
+    this.equiposDisponibles = Array.from(eq)
+      .sort((a, b) => a.localeCompare(b, 'es'))
+      .map((k) => ({ key: k, label: k }));
+
+    this.entidadesDisponibles = Array.from(ent)
+      .sort((a, b) => a.localeCompare(b, 'es'))
+      .map((k) => ({ key: k, label: k }));
+
+    this.tiposCertDisponibles = Array.from(tip)
+      .sort((a, b) => a.localeCompare(b, 'es'))
+      .map((k) => ({ key: k, label: k }));
+  }
+
+  // ── Filtro reactivo ──
   get certificadosFiltrados(): Certificado[] {
+    const termino = this.textoBusqueda.toLowerCase().trim();
+    const eq = this.filtroEquipo.trim();
+    const ent = this.filtroEntidad.trim();
+    const tip = this.filtroTipoCert.trim();
+    const desdeCal = this.parseFecha(this.fechaCalDesde);
+    const hastaCal = this.parseFecha(this.fechaCalHasta);
+    const desdeCc = this.parseFecha(this.fechaCcDesde);
+    const hastaCc = this.parseFecha(this.fechaCcHasta);
+
     return this.listaCertificados.filter((cert) => {
+      // 1) Estado
       if (this.filtroEstado === 'activos' && !cert.active) return false;
       if (this.filtroEstado === 'inactivos' && cert.active) return false;
 
-      if (!this.textoBusqueda.trim()) return true;
+      // 2) Selects
+      if (eq && String(cert.equipment_id ?? '') !== eq) return false;
+      if (ent && String(cert.entity ?? '') !== ent) return false;
+      if (tip && String(cert.cert_type ?? '') !== tip) return false;
 
-      const termino = this.textoBusqueda.toLowerCase().trim();
-      const matchEquipmentId = cert.equipment_id
+      // 3) Rango de fechas
+      const dCal = this.parseFecha(cert.date_cal);
+      const dCc = this.parseFecha(cert.date_cc);
+      if (desdeCal && (!dCal || dCal < desdeCal)) return false;
+      if (hastaCal && (!dCal || dCal > hastaCal)) return false;
+      if (desdeCc && (!dCc || dCc < desdeCc)) return false;
+      if (hastaCc && (!dCc || dCc > hastaCc)) return false;
+
+      // 4) Texto
+      if (!termino) return true;
+      const matchEq = cert.equipment_id
         ? cert.equipment_id.toLowerCase().includes(termino)
         : false;
-      const matchId = cert.id ? String(cert.id).toLowerCase().includes(termino) : false;
+      const matchId = cert.id
+        ? String(cert.id).toLowerCase().includes(termino)
+        : false;
       const matchCc = cert.cc ? cert.cc.toLowerCase().includes(termino) : false;
       const matchName = cert.name_equipment
         ? cert.name_equipment.toLowerCase().includes(termino)
         : false;
-
-      return matchEquipmentId || matchId || matchCc || matchName;
+      const matchEnt = cert.entity
+        ? cert.entity.toLowerCase().includes(termino)
+        : false;
+      const matchTipo = cert.cert_type
+        ? cert.cert_type.toLowerCase().includes(termino)
+        : false;
+      return matchEq || matchId || matchCc || matchName || matchEnt || matchTipo;
     });
   }
 
+  // ── Paginación ──
+  get totalPaginas(): number {
+    return Math.max(
+      1,
+      Math.ceil(this.certificadosFiltrados.length / this.tamanoPagina)
+    );
+  }
 
-  // Carga de datos
+  get certificadosPaginados(): Certificado[] {
+    const inicio = (this.pagina - 1) * this.tamanoPagina;
+    return this.certificadosFiltrados.slice(
+      inicio,
+      inicio + this.tamanoPagina
+    );
+  }
 
+  get resumenFiltros(): string {
+    const partes: string[] = [];
+    if (this.filtroEstado !== 'todos') {
+      partes.push(
+        this.filtroEstado === 'activos' ? 'activos' : 'inactivos'
+      );
+    }
+    if (this.filtroEquipo) partes.push(`equipo=${this.filtroEquipo}`);
+    if (this.filtroEntidad) partes.push(`entidad=${this.filtroEntidad}`);
+    if (this.filtroTipoCert) partes.push(`tipo=${this.filtroTipoCert}`);
+    if (this.fechaCalDesde || this.fechaCalHasta) {
+      partes.push(
+        `cal:${this.fechaCalDesde || '…'}→${this.fechaCalHasta || '…'}`
+      );
+    }
+    if (this.fechaCcDesde || this.fechaCcHasta) {
+      partes.push(
+        `cc:${this.fechaCcDesde || '…'}→${this.fechaCcHasta || '…'}`
+      );
+    }
+    if (this.textoBusqueda.trim()) {
+      partes.push(`"${this.textoBusqueda.trim()}"`);
+    }
+    return partes.join(' · ');
+  }
+
+  limpiarFiltros(): void {
+    this.textoBusqueda = '';
+    this.filtroEstado = 'todos';
+    this.filtroEquipo = '';
+    this.filtroEntidad = '';
+    this.filtroTipoCert = '';
+    this.fechaCalDesde = '';
+    this.fechaCalHasta = '';
+    this.fechaCcDesde = '';
+    this.fechaCcHasta = '';
+    this.pagina = 1;
+    this.cdr.detectChanges();
+  }
+
+  onFiltroChange(): void {
+    this.pagina = 1;
+    this.cdr.detectChanges();
+  }
+
+  irPagina(p: number): void {
+    if (p < 1 || p > this.totalPaginas) return;
+    this.pagina = p;
+    this.cdr.detectChanges();
+  }
+  anterior(): void {
+    this.irPagina(this.pagina - 1);
+  }
+  siguiente(): void {
+    this.irPagina(this.pagina + 1);
+  }
+
+  // ── Carga ──
   obtenerCertificados(): void {
     this.cargando = true;
     this.cdr.detectChanges();
@@ -115,32 +259,36 @@ export class Listcert implements OnInit {
           this.listaCertificados = [];
         }
 
+        this.actualizarOpcionesFiltro();
         this.cargando = false;
         this.cdr.detectChanges();
 
         if (this.listaCertificados.length > 0) {
           this.alert.success(
-            `Se cargaron ${this.listaCertificados.length} certificado${this.listaCertificados.length === 1 ? '' : 's'}.`,
+            `Se cargaron ${this.listaCertificados.length} certificado${
+              this.listaCertificados.length === 1 ? '' : 's'
+            }.`,
             'Lista actualizada'
           );
         } else {
-          this.alert.info('No hay certificados registrados todavía.', 'Sin datos');
+          this.alert.info(
+            'No hay certificados registrados todavía.',
+            'Sin datos'
+          );
         }
       },
       error: (err: any) => {
         console.error('Error al obtener certificados:', err);
         this.cargando = false;
         this.cdr.detectChanges();
-
-        const msg = err.error?.message || 'Error al conectar con la base de datos.';
+        const msg =
+          err.error?.message || 'Error al conectar con la base de datos.';
         this.alert.error(msg, 'Error al cargar certificados');
       },
     });
   }
 
-
-  // Expansión / resumen
-
+  // ── Detalle / resumen ──
   toggleDetalle(id: number | string | undefined, cert: Certificado): void {
     if (!id) return;
     if (this.idExpandido === id) {
@@ -152,21 +300,16 @@ export class Listcert implements OnInit {
     }
   }
 
-  /**
-   * Devuelve TODOS los campos del certificado seleccionado listos para
-   * renderizarse en el resumen (etiqueta + valor formateado).
-   */
   get camposResumen(): CampoResumen[] {
     const c = this.certificadoSeleccionado;
     if (!c) return [];
-
     return [
-      { clave: 'id',                etiqueta: 'ID',                 valor: c.id != null ? String(c.id) : '—' },
-      { clave: 'cc',                etiqueta: 'Folio (CC)',         valor: c.cc || '—' },
-      { clave: 'equipment_id',      etiqueta: 'ID Equipo',          valor: c.equipment_id || '—' },
-      { clave: 'name_equipment',    etiqueta: 'Nombre Equipo',      valor: c.name_equipment || '—' },
-      { clave: 'date_cal',          etiqueta: 'Fecha Calibración',  valor: this.formatearFecha(c.date_cal) },
-      { clave: 'date_cc',           etiqueta: 'Fecha Emisión',      valor: this.formatearFecha(c.date_cc) },
+      { clave: 'id', etiqueta: 'ID', valor: c.id != null ? String(c.id) : '—' },
+      { clave: 'cc', etiqueta: 'Folio (CC)', valor: c.cc || '—' },
+      { clave: 'equipment_id', etiqueta: 'ID Equipo', valor: c.equipment_id || '—' },
+      { clave: 'name_equipment', etiqueta: 'Nombre Equipo', valor: c.name_equipment || '—' },
+      { clave: 'date_cal', etiqueta: 'Fecha Calibración', valor: this.formatearFecha(c.date_cal) },
+      { clave: 'date_cc', etiqueta: 'Fecha Emisión', valor: this.formatearFecha(c.date_cc) },
       {
         clave: 'calibration_interval',
         etiqueta: 'Intervalo (meses)',
@@ -177,14 +320,13 @@ export class Listcert implements OnInit {
         etiqueta: 'Resolución',
         valor: c.resolution != null ? String(c.resolution) : '—',
       },
-      { clave: 'entity',            etiqueta: 'Entidad',            valor: c.entity || '—' },
-      { clave: 'cert_type',         etiqueta: 'Tipo Certificado',   valor: c.cert_type || '—' },
-      { clave: 'comments',          etiqueta: 'Comentarios',        valor: c.comments || '—' },
-      { clave: 'estado',            etiqueta: 'Estado',             valor: c.active ? 'Activo' : 'Inactivo' },
+      { clave: 'entity', etiqueta: 'Entidad', valor: c.entity || '—' },
+      { clave: 'cert_type', etiqueta: 'Tipo Certificado', valor: c.cert_type || '—' },
+      { clave: 'comments', etiqueta: 'Comentarios', valor: c.comments || '—' },
+      { clave: 'estado', etiqueta: 'Estado', valor: c.active ? 'Activo' : 'Inactivo' },
     ];
   }
 
-  /** Tablas de resultados del certificado seleccionado */
   get tablasResumen(): ResultTable[] {
     if (!this.certificadoSeleccionado) return [];
     return this.obtenerTablasResultado(
@@ -193,28 +335,22 @@ export class Listcert implements OnInit {
     );
   }
 
-  /** JSON crudo del certificado seleccionado (para mostrarlo en <pre>) */
   get jsonResumen(): string {
     return this.obtenerJsonString(this.certificadoSeleccionado?.data);
   }
 
-  /** ¿El certificado seleccionado tiene datos JSON cargados? */
   get tieneData(): boolean {
     return !!this.certificadoSeleccionado?.data;
   }
 
-
-  // Procesamiento de 'data' (JSONB) → Result Tables
-
+  // ── Procesamiento data → ResultTables ──
   obtenerTablasResultado(
     data?: CertificadoData | Record<string, any>,
     certEquipmentId?: string
   ): ResultTable[] {
     if (!data) return [];
-
     const certData = data as CertificadoData;
     let tablas = certData['Result Tables'] || [];
-
     if (certEquipmentId) {
       tablas = tablas.map((tabla: any) => ({
         ...tabla,
@@ -228,7 +364,6 @@ export class Listcert implements OnInit {
         rows: tabla.rows || tabla.filas || [],
       }));
     }
-
     return tablas;
   }
 
@@ -236,15 +371,12 @@ export class Listcert implements OnInit {
     return tabla.equipment_id || this.certificadoSeleccionado?.equipment_id || '';
   }
 
-
-  // Desactivación
-
+  // ── Desactivación ──
   async desactivarCertificado(cert: Certificado): Promise<void> {
     if (!cert.active || !cert.id) return;
     if (this.desactivando.has(cert.id)) return;
 
     const identificador = cert.cc || cert.equipment_id || cert.id;
-
     const confirmado = await this.alert.confirm(
       `El certificado "${identificador}" se marcará como inactivo. ¿Deseas continuar?`,
       'Confirmar desactivación',
@@ -255,14 +387,12 @@ export class Listcert implements OnInit {
         dismissible: false,
       }
     );
-
     if (!confirmado) {
       this.alert.info('Desactivación cancelada.', 'Sin cambios');
       return;
     }
 
     this.desactivando.add(cert.id);
-
     const estadoAnterior = cert.active;
     cert.active = false;
     this.cdr.detectChanges();
@@ -271,7 +401,6 @@ export class Listcert implements OnInit {
       next: () => {
         this.desactivando.delete(cert.id!);
         this.cdr.detectChanges();
-
         this.alert.success(
           `El certificado "${identificador}" ha sido desactivado con éxito.`,
           'Desactivado'
@@ -281,17 +410,15 @@ export class Listcert implements OnInit {
         cert.active = estadoAnterior;
         this.desactivando.delete(cert.id!);
         this.cdr.detectChanges();
-
-        const msg = err.error?.message
-          || 'No se pudo desactivar el certificado en la base de datos.';
+        const msg =
+          err.error?.message ||
+          'No se pudo desactivar el certificado en la base de datos.';
         this.alert.error(msg, 'Error al desactivar');
       },
     });
   }
 
-
-  // Helpers de formato
-
+  // ── Helpers ──
   formatearFecha(fecha?: string): string {
     if (!fecha) return '—';
     const d = new Date(fecha);
@@ -301,6 +428,12 @@ export class Listcert implements OnInit {
       month: '2-digit',
       year: 'numeric',
     });
+  }
+
+  private parseFecha(valor?: string | null): Date | null {
+    if (!valor) return null;
+    const d = new Date(valor);
+    return isNaN(d.getTime()) ? null : d;
   }
 
   obtenerJsonString(data: any): string {
@@ -315,19 +448,15 @@ export class Listcert implements OnInit {
     });
   }
 
-
-  // Modal de edición rápida
-
+  // ── Modal edición rápida ──
   abrirModalEdicion(cert: Certificado): void {
     this.certificadoEdicion = { ...cert };
     this.jsonEdicionTexto = cert.data ? JSON.stringify(cert.data, null, 2) : '{}';
   }
-
   cerrarModalEdicion(): void {
     this.certificadoEdicion = null;
     this.jsonEdicionTexto = '';
   }
-
   copiarJson(): void {
     if (!this.jsonEdicionTexto) return;
     navigator.clipboard.writeText(this.jsonEdicionTexto).then(() => {
