@@ -270,23 +270,64 @@ export class Adminhojadatos implements OnInit {
   // ═══════════════════════════════════════════════════════════════════
   // NUEVO: PARSEO ESTÉTICO DE CLAVE_U
   // ═══════════════════════════════════════════════════════════════════
-  formatoClaveU(clave: string | undefined | null): string {
-    if (!clave) return 'Sin título';
-
-    // 1. Si existe en el diccionario, devolver el nombre completo
-    const busca = clave.trim().toUpperCase();
-    if (this.catalogoU[busca]) {
-      return `${busca} — ${this.catalogoU[busca]}`;
-    }
-
-    // 2. Si es un código tipo "U5", "U10", devolver un formato limpio
-    if (/^U\d+$/i.test(busca)) {
-      return `Incertidumbre ${busca}`;
-    }
-
-    // 3. Si ya tiene un nombre descriptivo, capitalizar la primera letra
-    return clave.charAt(0).toUpperCase() + clave.slice(1);
+  formatoClaveU(clave: unknown): string {
+  // 1) Vacíos / nulos
+  if (clave === null || clave === undefined || clave === '') {
+    return 'Tabla sin título';
   }
+
+  // 2) Strings (posible JSON serializado o texto plano)
+  if (typeof clave === 'string') {
+    const s = clave.trim();
+    if (!s) return 'Tabla sin título';
+
+    // Si es JSON serializado → parsear y recursar
+    if (
+      (s.startsWith('[') && s.endsWith(']')) ||
+      (s.startsWith('{') && s.endsWith('}'))
+    ) {
+      try {
+        return this.formatoClaveU(JSON.parse(s));
+      } catch {
+        return s;
+      }
+    }
+    return s;
+  }
+
+  // 3) Arrays → unir elementos parseados
+  if (Array.isArray(clave)) {
+    if (clave.length === 0) return 'Tabla sin título';
+    const partes = clave
+      .map((v) => this.formatoClaveU(v))
+      .filter((v) => !!v && v !== 'Tabla sin título');
+    return partes.length ? partes.join(' · ') : 'Tabla sin título';
+  }
+
+  // 4) Objetos → buscar campos comunes
+  if (typeof clave === 'object') {
+    const obj = clave as Record<string, unknown>;
+    const preferidos = [
+      'label', 'nombre', 'name', 'title', 'titulo',
+      'simbolo', 'symbol', 'clave', 'key',
+    ];
+    for (const k of preferidos) {
+      const v = obj[k];
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    }
+    for (const v of Object.values(obj)) {
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    }
+    try {
+      return JSON.stringify(obj);
+    } catch {
+      return 'Tabla sin título';
+    }
+  }
+
+  // 5) Números / booleanos
+  return String(clave);
+}
 
   propiedadesTabla(t: DataTableRaw): Array<{ key: string; value: string }> {
     const omitir = new Set(['columns', 'rows']);
