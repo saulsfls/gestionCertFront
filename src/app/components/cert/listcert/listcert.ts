@@ -80,15 +80,31 @@ export class Listcert implements OnInit {
   }
 
   // ── Navegación ──
-  editarCertificado(id: number | string | undefined): void {
+  editarCertificado(event: MouseEvent, id: number | string | undefined): void {
     if (!id) return;
+
+    // Si el usuario usó Ctrl/Cmd/Shift, botón central, o clic derecho → dejar comportamiento nativo
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) {
+      return;
+    }
+
+    // Clic izquierdo normal → navegar con el Router (SPA, sin recarga)
+    event.preventDefault();
     this.router.navigate(['/edit-cert', id]);
   }
+
   administrarCertificado(): void {
     this.router.navigate(['/admin-cert']);
   }
-  detalleCertificado(id: number | string | undefined): void {
+
+  detalleCertificado(event: MouseEvent, id: number | string | undefined): void {
     if (!id) return;
+
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) {
+      return;
+    }
+
+    event.preventDefault();
     this.router.navigate(['/view-cert', id]);
   }
 

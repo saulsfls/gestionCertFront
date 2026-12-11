@@ -83,6 +83,18 @@ export class Admincatalogo implements OnInit {
   subparametrosData: SubparametroRow[] = [];
   unidadesData: UnidadRow[] = [];
 
+  // ── Filtros avanzados ──
+  filtroMagnitud = '';
+  filtroLabel = '';
+  filtroConSubs: 'todos' | 'con' | 'sin' = 'todos';
+  filtroConOverride: 'todos' | 'con' | 'sin' = 'todos';
+  filtroConUnidades: 'todos' | 'con' | 'sin' = 'todos';
+  filtroPrefijo = '';
+
+  // ── Paginación ──
+  pagina = 1;
+  tamanoPagina = 25;
+
   ngOnInit(): void {
     this.cargarTodo();
   }
@@ -775,14 +787,165 @@ export class Admincatalogo implements OnInit {
       },
     });
   }
-
-  /** Botón de acción principal: crea según la sección activa. */
-  crearSegunTab(): void {
-    switch (this.activeTab) {
-      case 'titulos':     return void this.crearTitulo();
-      case 'magnitudes':  return void this.crearMagnitud();
-    }
+   // ── Opciones dinámicas ──
+  get magnitudesDisponibles(): { key: string; label: string }[] {
+    return this.magnitudesData.map((m) => ({ key: m.id, label: m.nombre }));
   }
+
+  get prefijosDisponibles(): { key: string; label: string }[] {
+    const set = new Set<string>();
+    for (const m of this.magnitudesData) {
+      for (const u of m.unidades ?? []) {
+        const p = String(u.prefijo ?? '').trim();
+        if (p) set.add(p);
+      }
+    }
+    return Array.from(set)
+      .sort((a, b) => a.localeCompare(b, 'es'))
+      .map((p) => ({ key: p, label: p }));
+  }
+
+  // ── Filtrado extendido ──
+  get titulosFiltradosAvanzado(): TituloRow[] {
+    const q = this.norm(this.terminoBusqueda);
+    const mag = this.filtroMagnitud.trim();
+    const lbl = this.norm(this.filtroLabel);
+
+    return this.titulosData.filter((t) => {
+      // Texto global
+      if (q) {
+        const ok =
+          this.norm(t.displayName).includes(q) ||
+          this.norm(t.label ?? '').includes(q) ||
+          this.norm(t.magnitud).includes(q) ||
+          (t.subparametros ?? []).some((s) => this.norm(s.displayName).includes(q));
+        if (!ok) return false;
+      }
+      // Magnitud
+      if (mag && t.magnitud !== mag) return false;
+      // Label
+      if (lbl && !this.norm(t.label ?? '').includes(lbl)) return false;
+
+      // Con subparámetros
+      const nSubs = (t.subparametros ?? []).length;
+      if (this.filtroConSubs === 'con' && nSubs === 0) return false;
+      if (this.filtroConSubs === 'sin' && nSubs > 0) return false;
+
+      // Con override (algún sub tiene unidadesOverride)
+      const tieneOverride = (t.subparametros ?? []).some(
+        (s) => (s.unidadesOverride?.length ?? 0) > 0
+      );
+      if (this.filtroConOverride === 'con' && !tieneOverride) return false;
+      if (this.filtroConOverride === 'sin' && tieneOverride) return false;
+
+      return true;
+    });
+  }
+
+  get magnitudesFiltradasAvanzado(): MagnitudRow[] {
+    const q = this.norm(this.terminoBusqueda);
+    const pref = this.filtroPrefijo.trim();
+
+    return this.magnitudesData.filter((m) => {
+      if (q) {
+        const ok =
+          this.norm(m.id).includes(q) ||
+          this.norm(m.nombre).includes(q) ||
+          (m.unidades ?? []).some(
+            (u) =>
+              this.norm(u.simbolo).includes(q) || this.norm(u.nombre).includes(q)
+          );
+        if (!ok) return false;
+      }
+
+      // Con unidades
+      const nUni = (m.unidades ?? []).length;
+      if (this.filtroConUnidades === 'con' && nUni === 0) return false;
+      if (this.filtroConUnidades === 'sin' && nUni > 0) return false;
+
+      // Prefijo
+      if (pref) {
+        const tienePref = (m.unidades ?? []).some(
+          (u) => String(u.prefijo ?? '').trim() === pref
+        );
+        if (!tienePref) return false;
+      }
+
+      return true;
+    });
+  }
+
+  // ── Paginación ──
+  get titulosPaginados(): TituloRow[] {
+    const inicio = (this.pagina - 1) * this.tamanoPagina;
+    return this.titulosFiltradosAvanzado.slice(inicio, inicio + this.tamanoPagina);
+  }
+
+  get magnitudesPaginadas(): MagnitudRow[] {
+    const inicio = (this.pagina - 1) * this.tamanoPagina;
+    return this.magnitudesFiltradasAvanzado.slice(inicio, inicio + this.tamanoPagina);
+  }
+
+  get totalPaginas(): number {
+    const total =
+      this.activeTab === 'titulos'
+        ? this.titulosFiltradosAvanzado.length
+        : this.magnitudesFiltradasAvanzado.length;
+    return Math.max(1, Math.ceil(total / this.tamanoPagina));
+  }
+
+  get totalResultados(): number {
+    return this.activeTab === 'titulos'
+      ? this.titulosFiltradosAvanzado.length
+      : this.magnitudesFiltradasAvanzado.length;
+  }
+
+  // ── Resumen de filtros activos ──
+  get resumenFiltros(): string {
+    const partes: string[] = [];
+    if (this.terminoBusqueda.trim()) partes.push(`"${this.terminoBusqueda.trim()}"`);
+    if (this.filtroMagnitud) partes.push(`magnitud=${this.filtroMagnitud}`);
+    if (this.filtroLabel.trim()) partes.push(`label~${this.filtroLabel.trim()}`);
+    if (this.filtroConSubs !== 'todos') partes.push(`subs=${this.filtroConSubs}`);
+    if (this.filtroConOverride !== 'todos') partes.push(`override=${this.filtroConOverride}`);
+    if (this.filtroConUnidades !== 'todos') partes.push(`unidades=${this.filtroConUnidades}`);
+    if (this.filtroPrefijo) partes.push(`prefijo=${this.filtroPrefijo}`);
+    return partes.join(' · ');
+  }
+
+  // ── Acciones de filtros ──
+  limpiarFiltros(): void {
+    this.terminoBusqueda = '';
+    this.filtroMagnitud = '';
+    this.filtroLabel = '';
+    this.filtroConSubs = 'todos';
+    this.filtroConOverride = 'todos';
+    this.filtroConUnidades = 'todos';
+    this.filtroPrefijo = '';
+    this.pagina = 1;
+    this.cdr.detectChanges();
+  }
+
+  onFiltroChange(): void {
+    this.pagina = 1;
+    this.cdr.detectChanges();
+  }
+
+  irPagina(p: number): void {
+    if (p < 1 || p > this.totalPaginas) return;
+    this.pagina = p;
+    this.cdr.detectChanges();
+  }
+  anterior(): void { this.irPagina(this.pagina - 1); }
+  siguiente(): void { this.irPagina(this.pagina + 1); }
+
+    /** Botón de acción principal: crea según la sección activa. */
+    crearSegunTab(): void {
+      switch (this.activeTab) {
+        case 'titulos':     return void this.crearTitulo();
+        case 'magnitudes':  return void this.crearMagnitud();
+      }
+    }
 
 
   // UI HELPERS

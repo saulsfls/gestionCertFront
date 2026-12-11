@@ -1,11 +1,28 @@
 <div class="container-fluid py-4">
+  <h3 class="fw-bold text-primary mb-3">
+      <i class="bi bi-rulers me-1"></i> Administración de Titulos y unidades
+  </h3>
 
+  <!-- ═══════════ PANEL DE FILTROS ═══════════ -->
   <div class="card shadow-sm mb-4">
-    <div class="card-body">
-      <div class="row g-3 align-items-center">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+      <span class="fw-bold">
+        <i class="bi bi-funnel me-1"></i>Filtros del catálogo
+      </span>
+      <button
+        type="button"
+        class="btn btn-sm btn-outline-danger"
+        (click)="limpiarFiltros()"
+        title="Limpiar todos los filtros">
+        <i class="bi bi-eraser me-1"></i>Limpiar filtros
+      </button>
+    </div>
 
-        <!-- Búsqueda -->
-        <div class="col-md-6">
+    <div class="card-body">
+
+      <!-- Fila 1: búsqueda + sección -->
+      <div class="row g-3 align-items-end">
+        <div class="col-md-8">
           <label class="form-label fw-bold small text-secondary">
             <i class="bi bi-search me-1"></i>Buscar en el catálogo
           </label>
@@ -13,41 +30,140 @@
             type="text"
             class="form-control"
             placeholder="Buscar por título, subparámetro, magnitud o símbolo…"
-            [(ngModel)]="terminoBusqueda" />
+            [(ngModel)]="terminoBusqueda"
+            (ngModelChange)="onFiltroChange()" />
         </div>
-
-        <!-- Sección -->
-        <div class="col-md-3">
+        <div class="col-md-4">
           <label class="form-label fw-bold small text-secondary">
             <i class="bi bi-folder2-open me-1"></i>Sección del catálogo
           </label>
-          <select class="form-select" [(ngModel)]="activeTab">
+          <select
+            class="form-select"
+            [(ngModel)]="activeTab"
+            (ngModelChange)="onFiltroChange()">
             <option value="titulos">Títulos</option>
             <option value="magnitudes">Magnitudes</option>
           </select>
         </div>
       </div>
+
+      <!-- Fila 2: filtros según sección -->
+      <div class="row g-3 align-items-end mt-1" *ngIf="activeTab === 'titulos'">
+        <div class="col-md-3">
+          <label class="form-label fw-bold small text-secondary">
+            <i class="bi bi-rulers me-1"></i>Magnitud
+          </label>
+          <select
+            class="form-select"
+            [(ngModel)]="filtroMagnitud"
+            (ngModelChange)="onFiltroChange()">
+            <option value="">Todas las magnitudes</option>
+            <option *ngFor="let op of magnitudesDisponibles" [value]="op.key">
+              {{ op.label }}
+            </option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-bold small text-secondary">
+            <i class="bi bi-tag me-1"></i>Label contiene
+          </label>
+          <input
+            type="text"
+            class="form-control"
+            placeholder="ej. Temperatura"
+            [(ngModel)]="filtroLabel"
+            (ngModelChange)="onFiltroChange()" />
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-bold small text-secondary">
+            <i class="bi bi-diagram-3 me-1"></i>Con subparámetros
+          </label>
+          <select
+            class="form-select"
+            [(ngModel)]="filtroConSubs"
+            (ngModelChange)="onFiltroChange()">
+            <option value="todos">Todos</option>
+            <option value="con">Solo con subparámetros</option>
+            <option value="sin">Solo sin subparámetros</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-bold small text-secondary">
+            <i class="bi bi-check-circle me-1"></i>Con override
+          </label>
+          <select
+            class="form-select"
+            [(ngModel)]="filtroConOverride"
+            (ngModelChange)="onFiltroChange()">
+            <option value="todos">Todos</option>
+            <option value="con">Solo con override</option>
+            <option value="sin">Solo sin override</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Fila 2 alternativa: filtros para magnitudes -->
+      <div class="row g-3 align-items-end mt-1" *ngIf="activeTab === 'magnitudes'">
+        <div class="col-md-6">
+          <label class="form-label fw-bold small text-secondary">
+            <i class="bi bi-speedometer2 me-1"></i>Con unidades
+          </label>
+          <select
+            class="form-select"
+            [(ngModel)]="filtroConUnidades"
+            (ngModelChange)="onFiltroChange()">
+            <option value="todos">Todas</option>
+            <option value="con">Solo con unidades</option>
+            <option value="sin">Solo sin unidades</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-bold small text-secondary">
+            <i class="bi bi-soundwave me-1"></i>Prefijo
+          </label>
+          <select
+            class="form-select"
+            [(ngModel)]="filtroPrefijo"
+            (ngModelChange)="onFiltroChange()">
+            <option value="">Todos los prefijos</option>
+            <option *ngFor="let op of prefijosDisponibles" [value]="op.key">
+              {{ op.label }}
+            </option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Resumen de filtros activos -->
+      <div class="mt-3" *ngIf="resumenFiltros">
+        <span class="badge bg-secondary me-2">
+          <i class="bi bi-info-circle me-1"></i>Filtros activos:
+        </span>
+        <span class="text-muted small">{{ resumenFiltros }}</span>
+      </div>
+
+      <!-- Contador de resultados -->
+      <div class="mt-2">
+        <span class="badge bg-primary">
+          <i class="bi bi-list-ol me-1"></i>
+          {{ totalResultados }} resultado{{ totalResultados === 1 ? '' : 's' }}
+        </span>
+      </div>
+
     </div>
   </div>
 
+  <!-- ═══════════ ACCIONES ═══════════ -->
   <div class="d-flex justify-content-end align-items-center gap-2 mb-5">
-
-    <!-- Recargar -->
     <button
       type="button"
       class="btn btn-outline-secondary shadow-sm px-3"
       (click)="cargarTodo(true)"
       [disabled]="cargando">
-      <span
-        *ngIf="cargando"
-        class="spinner-border spinner-border-sm me-1"
-        role="status"
-        aria-hidden="true"></span>
+      <span *ngIf="cargando" class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
       <i *ngIf="!cargando" class="bi bi-arrow-clockwise me-1"></i>
       Recargar
     </button>
 
-    <!-- Crear según sección activa -->
     <button
       type="button"
       class="btn btn-outline-success shadow-sm px-3"
@@ -61,35 +177,30 @@
     </button>
   </div>
 
-
   <!-- Indicador de carga -->
-
   <div *ngIf="cargando" class="text-center py-5">
     <div class="spinner-border text-primary" role="status">
       <span class="visually-hidden">Cargando…</span>
     </div>
   </div>
 
-
-  <!-- SECCIÓN: TÍTULOS -->
-
+  <!-- ═══════════ SECCIÓN: TÍTULOS ═══════════ -->
   <div *ngIf="!cargando && activeTab === 'titulos'" class="card shadow-sm">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
         <thead class="table-dark">
           <tr>
-            <th><i class="bi bi-hash me-1"></i>ID (slug)</th>
-            <th><i class="bi bi-card-heading me-1"></i>Display Name</th>
-            <th><i class="bi bi-tag me-1"></i>Label</th>
-            <th><i class="bi bi-rulers me-1"></i>Magnitud</th>
-            <th class="text-center"><i class="bi bi-diagram-3 me-1"></i>Subparámetros</th>
-            <th class="text-center"><i class="bi bi-gear me-1"></i>Acciones</th>
+            <th style="width: 160px;">ID</th>
+            <th><i class="bi bi-card-heading me-1"></i>Titulo</th>
+            <th style="width: 180px;"><i class="bi bi-tag me-1"></i>Etiqueta</th>
+            <th style="width: 160px;"><i class="bi bi-rulers me-1"></i>Magnitud</th>
+            <!--<th class="text-center" style="width: 130px;"><i class="bi bi-diagram-3 me-1"></i>Subparámetros</th>-->
+            <th class="text-center" style="width: 170px;"><i class="bi bi-gear me-1"></i>Acciones</th>
           </tr>
         </thead>
         <tbody>
-          <ng-container *ngFor="let t of titulosFiltrados; trackBy: trackTitulo">
+          <ng-container *ngFor="let t of titulosPaginados; trackBy: trackTitulo">
 
-            <!-- Fila principal del título -->
             <tr class="align-middle" style="cursor: pointer;" (click)="toggleTitulo(t.id)">
               <td>{{ t.id }}</td>
               <td class="fw-bold">{{ t.displayName }}</td>
@@ -101,11 +212,11 @@
                   {{ t.magnitud === '*' ? 'comodín' : t.magnitud }}
                 </span>
               </td>
-              <td class="text-center">
+              <!--<td class="text-center">
                 <span class="badge bg-secondary">
                   <i class="bi bi-diagram-3 me-1"></i>{{ subsDeTitulo(t).length }}
                 </span>
-              </td>
+              </td>-->
               <td class="text-center">
                 <div class="btn-group btn-group-sm">
                   <button
@@ -113,8 +224,7 @@
                     class="btn"
                     [ngClass]="estaExpandidoTitulo(t.id) ? 'btn-secondary' : 'btn-outline-primary'"
                     (click)="$event.stopPropagation(); toggleTitulo(t.id)">
-                    <i
-                      class="bi me-1"
+                    <i class="bi me-1"
                       [ngClass]="estaExpandidoTitulo(t.id) ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
                     {{ estaExpandidoTitulo(t.id) ? 'Ocultar opciones' : 'Mostrar opciones' }}
                   </button>
@@ -122,25 +232,20 @@
               </td>
             </tr>
 
-            <!-- Fila expandible: subparámetros + sus unidades -->
+            <!-- Fila expandible: subparámetros -->
             <tr *ngIf="estaExpandidoTitulo(t.id)" class="table-light">
               <td colspan="6" class="p-4">
                 <div class="card border-secondary shadow-sm">
-
                   <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
                     <span class="fw-bold">
                       <i class="bi bi-diagram-3 me-1"></i>Subparámetros del título: {{ t.displayName }}
                     </span>
                     <span class="badge bg-black">ID: {{ t.id }}</span>
                   </div>
-
                   <div class="card-body">
 
-                    <!-- Botón crear subparámetro -->
                     <div class="d-flex justify-content-end mb-3">
-                      <button
-                        type="button"
-                        class="btn btn-outline-success btn-sm"
+                      <button type="button" class="btn btn-outline-success btn-sm"
                         (click)="crearSubparametroEnTitulo(t)">
                         <i class="bi bi-plus-lg me-1"></i>Nuevo Subparámetro
                       </button>
@@ -150,7 +255,6 @@
                       <i class="bi bi-inbox me-1"></i>Este título aún no tiene subparámetros.
                     </div>
 
-                    <!-- Tabla de subparámetros -->
                     <div class="table-responsive" *ngIf="subsDeTitulo(t).length > 0">
                       <table class="table table-sm table-hover align-middle mb-0">
                         <thead class="table-light">
@@ -174,8 +278,7 @@
                             <td>
                               <span class="badge"
                                 [ngClass]="s.tieneOverride ? 'bg-success' : 'bg-secondary'">
-                                <i
-                                  class="bi me-1"
+                                <i class="bi me-1"
                                   [ngClass]="s.tieneOverride ? 'bi-check-circle' : 'bi-arrow-return-right'"></i>
                                 {{ s.tieneOverride ? 'propia' : 'heredada' }}
                               </span>
@@ -199,8 +302,8 @@
 
                     <div class="mt-3 text-muted small">
                       <i class="bi bi-info-circle me-1"></i>
-                      Las unidades marcadas en <strong>verde</strong> son propias del subparámetro
-                      (override). Las marcadas en <strong>gris</strong> se heredan de la magnitud del título.
+                      Las unidades en <strong>verde</strong> son propias del subparámetro (override).
+                      Las <strong>grises</strong> se heredan de la magnitud del título.
                     </div>
 
                   </div>
@@ -209,8 +312,7 @@
             </tr>
           </ng-container>
 
-          <!-- Sin resultados -->
-          <tr *ngIf="titulosFiltrados.length === 0">
+          <tr *ngIf="titulosFiltradosAvanzado.length === 0">
             <td colspan="6" class="text-center py-4 text-muted">
               <i class="bi bi-search me-1"></i>No se encontraron títulos con los criterios seleccionados.
             </td>
@@ -218,26 +320,64 @@
         </tbody>
       </table>
     </div>
+
+    <!-- Paginación títulos -->
+    <div class="card-footer bg-white d-flex justify-content-between align-items-center"
+      *ngIf="titulosFiltradosAvanzado.length > 0">
+
+      <div class="d-flex align-items-center gap-2">
+        <label class="form-label mb-0 small text-secondary">
+          <i class="bi bi-list-ol me-1"></i>Filas por página:
+        </label>
+        <select class="form-select form-select-sm" style="width: auto;"
+          [(ngModel)]="tamanoPagina" (ngModelChange)="onFiltroChange()">
+          <option [ngValue]="10">10</option>
+          <option [ngValue]="25">25</option>
+          <option [ngValue]="50">50</option>
+          <option [ngValue]="100">100</option>
+        </select>
+      </div>
+
+      <nav aria-label="Paginación de títulos">
+        <ul class="pagination pagination-sm mb-0">
+          <li class="page-item" [class.disabled]="pagina <= 1">
+            <button class="page-link" (click)="anterior()" [disabled]="pagina <= 1">
+              <i class="bi bi-chevron-left"></i>
+            </button>
+          </li>
+          <li class="page-item" *ngFor="let p of [].constructor(totalPaginas); let i = index"
+            [class.active]="pagina === (i + 1)">
+            <button class="page-link" (click)="irPagina(i + 1)">{{ i + 1 }}</button>
+          </li>
+          <li class="page-item" [class.disabled]="pagina >= totalPaginas">
+            <button class="page-link" (click)="siguiente()" [disabled]="pagina >= totalPaginas">
+              <i class="bi bi-chevron-right"></i>
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <span class="small text-secondary">
+        Página {{ pagina }} de {{ totalPaginas }}
+      </span>
+    </div>
   </div>
 
-
-  <!-- SECCIÓN: MAGNITUDES -->
-
+  <!-- ═══════════ SECCIÓN: MAGNITUDES ═══════════ -->
   <div *ngIf="!cargando && activeTab === 'magnitudes'" class="card shadow-sm">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
         <thead class="table-dark">
           <tr>
-            <th><i class="bi bi-hash me-1"></i>ID (slug)</th>
-            <th><i class="bi bi-rulers me-1"></i>Nombre</th>
+            <th style="width: 160px;"><i class="bi bi-hash me-1"></i>ID (slug)</th>
+            <th style="width: 200px;"><i class="bi bi-rulers me-1"></i>Nombre</th>
             <th><i class="bi bi-speedometer2 me-1"></i>Unidades registradas</th>
-            <th class="text-center"><i class="bi bi-gear me-1"></i>Acciones</th>
+            <th class="text-center" style="width: 170px;"><i class="bi bi-gear me-1"></i>Acciones</th>
           </tr>
         </thead>
         <tbody>
-          <ng-container *ngFor="let m of magnitudesFiltradas; trackBy: trackMagnitud">
+          <ng-container *ngFor="let m of magnitudesPaginadas; trackBy: trackMagnitud">
 
-            <!-- Fila principal de la magnitud -->
             <tr class="align-middle" style="cursor: pointer;" (click)="toggleMagnitud(m.id)">
               <td>{{ m.id }}</td>
               <td class="fw-bold">{{ m.nombre }}</td>
@@ -252,13 +392,10 @@
               </td>
               <td class="text-center">
                 <div class="btn-group btn-group-sm">
-                  <button
-                    type="button"
-                    class="btn"
+                  <button type="button" class="btn"
                     [ngClass]="estaExpandidoMagnitud(m.id) ? 'btn-secondary' : 'btn-outline-primary'"
                     (click)="$event.stopPropagation(); toggleMagnitud(m.id)">
-                    <i
-                      class="bi me-1"
+                    <i class="bi me-1"
                       [ngClass]="estaExpandidoMagnitud(m.id) ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
                     {{ estaExpandidoMagnitud(m.id) ? 'Ocultar opciones' : 'Mostrar opciones' }}
                   </button>
@@ -266,25 +403,19 @@
               </td>
             </tr>
 
-            <!-- Fila expandible: unidades de la magnitud -->
             <tr *ngIf="estaExpandidoMagnitud(m.id)" class="table-light">
               <td colspan="4" class="p-4">
                 <div class="card border-secondary shadow-sm">
-
                   <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
                     <span class="fw-bold">
                       <i class="bi bi-speedometer2 me-1"></i>Unidades de la magnitud: {{ m.nombre }}
                     </span>
                     <span class="badge bg-black">ID: {{ m.id }}</span>
                   </div>
-
                   <div class="card-body">
 
-                    <!-- Botón agregar unidad a esta magnitud -->
                     <div class="d-flex justify-content-end mb-3">
-                      <button
-                        type="button"
-                        class="btn btn-outline-success btn-sm"
+                      <button type="button" class="btn btn-outline-success btn-sm"
                         (click)="crearUnidadEnMagnitud(m)">
                         <i class="bi bi-plus-lg me-1"></i>Agregar Unidad
                       </button>
@@ -321,8 +452,7 @@
             </tr>
           </ng-container>
 
-          <!-- Sin resultados -->
-          <tr *ngIf="magnitudesFiltradas.length === 0">
+          <tr *ngIf="magnitudesFiltradasAvanzado.length === 0">
             <td colspan="4" class="text-center py-4 text-muted">
               <i class="bi bi-search me-1"></i>No se encontraron magnitudes con los criterios seleccionados.
             </td>
@@ -330,15 +460,56 @@
         </tbody>
       </table>
     </div>
+
+    <!-- Paginación magnitudes -->
+    <div class="card-footer bg-white d-flex justify-content-between align-items-center"
+      *ngIf="magnitudesFiltradasAvanzado.length > 0">
+
+      <div class="d-flex align-items-center gap-2">
+        <label class="form-label mb-0 small text-secondary">
+          <i class="bi bi-list-ol me-1"></i>Filas por página:
+        </label>
+        <select class="form-select form-select-sm" style="width: auto;"
+          [(ngModel)]="tamanoPagina" (ngModelChange)="onFiltroChange()">
+          <option [ngValue]="10">10</option>
+          <option [ngValue]="25">25</option>
+          <option [ngValue]="50">50</option>
+          <option [ngValue]="100">100</option>
+        </select>
+      </div>
+
+      <nav aria-label="Paginación de magnitudes">
+        <ul class="pagination pagination-sm mb-0">
+          <li class="page-item" [class.disabled]="pagina <= 1">
+            <button class="page-link" (click)="anterior()" [disabled]="pagina <= 1">
+              <i class="bi bi-chevron-left"></i>
+            </button>
+          </li>
+          <li class="page-item" *ngFor="let p of [].constructor(totalPaginas); let i = index"
+            [class.active]="pagina === (i + 1)">
+            <button class="page-link" (click)="irPagina(i + 1)">{{ i + 1 }}</button>
+          </li>
+          <li class="page-item" [class.disabled]="pagina >= totalPaginas">
+            <button class="page-link" (click)="siguiente()" [disabled]="pagina >= totalPaginas">
+              <i class="bi bi-chevron-right"></i>
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <span class="small text-secondary">
+        Página {{ pagina }} de {{ totalPaginas }}
+      </span>
+    </div>
   </div>
 
-</div>
-
-<div class="d-flex justify-content-end my-4 gap-2 flex-wrap">
-  <button type="button" class="btn btn-outline-secondary" (click)="editarJsonCatalogo('titulos')">
-    <i class="bi bi-filetype-json me-1"></i> Editar JSON de títulos
-  </button>
-  <button type="button" class="btn btn-outline-secondary" (click)="editarJsonCatalogo('unidades')">
-    <i class="bi bi-filetype-json me-1"></i> Editar JSON de unidades
-  </button>
+  <!-- ═══════════ ACCIONES JSON ═══════════ -->
+  <div class="d-flex justify-content-end my-4 gap-2 flex-wrap">
+    <button type="button" class="btn btn-outline-secondary" (click)="editarJsonCatalogo('titulos')">
+      <i class="bi bi-filetype-json me-1"></i> Editar JSON de títulos
+    </button>
+    <button type="button" class="btn btn-outline-secondary" (click)="editarJsonCatalogo('unidades')">
+      <i class="bi bi-filetype-json me-1"></i> Editar JSON de unidades
+    </button>
+  </div>
 </div>
