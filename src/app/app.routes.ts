@@ -26,6 +26,7 @@ import { Viewhojadatos } from './components/incertidumbres/viewhojadatos/viewhoj
 import { Listcalinc } from './components/incertidumbres/listcalinc/listcalinc';
 import { Tomadatoscert } from './components/incertidumbres/tomadatos/tomadatoscert/tomadatoscert';
 import { Calbaseinc } from './components/incertidumbres/base/calbaseinc/calbaseinc';
+import { Viewpt } from './components/cert/viewpt/viewpt';
 //import { Repetyreprod } from './components/incertidumbres/base/repetyreprod/repetyreprod';
 
 export const routes: Routes = [
@@ -39,9 +40,10 @@ export const routes: Routes = [
     path: '',
     canActivateChild: [authGuard],
     children: [
-      //Rutas de componentes de prueba
+      //Rutas de componentes de prueba y de informacion
       { path: 'pimage', component: Pimage, title: 'Procesamiento de imagen' },
       { path: 'view-data', component: Viewdata, title: 'Muestra de datos'},
+      { path: 'view-pt', component: Viewpt, title: 'Procedimientos Tecnicos'},
       //Rutas del Certificado
       { path: 'new-cert', component: Newcert, title: 'Nuevo certificado' },
       { path: 'edit-cert/:id', component: Editcert, title: 'Editar Certificado'},

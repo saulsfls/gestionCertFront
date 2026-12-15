@@ -4,6 +4,7 @@ import {
   EquipmentService,
   PatronCatalogoItem,
 } from '../../../../app/services/database/external/equipment.service';
+import { PtService } from '../../../services/database/external/pt.service';
 
 interface IconItem {
   label: string;
@@ -21,6 +22,7 @@ export class Viewdata implements OnInit {
 
   private readonly equipmentService = inject(EquipmentService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly pt = inject(PtService);
 
   // Signal para exponer el catálogo al template (opcional, para depurar)
   readonly patrones = signal<PatronCatalogoItem[]>([]);
@@ -28,7 +30,19 @@ export class Viewdata implements OnInit {
   readonly error = signal<string | null>(null);
 
   ngOnInit(): void {
-    this.cargarCatalogoPatrones();
+    //this.cargarCatalogoPatrones();
+    this.cargarPt();
+  }
+
+  private cargarPt():void{
+    this.pt.obtenerPt().subscribe({
+      next: (res)=>{
+        console.log(res);
+      },
+      error:(error) => {
+        console.log('No se puedieron cargar los procedimientos Tecnicos ',error);
+      }
+    })
   }
 
   private cargarCatalogoPatrones(): void {
