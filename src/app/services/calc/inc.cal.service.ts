@@ -1,4 +1,4 @@
-import { Service } from '@angular/core';
+import { Injectable } from '@angular/core';
 import { RStatsUtils } from '../../models/r.stats.util';
 import {
   DerivaInput,
@@ -12,7 +12,7 @@ import {
 
 const DOF_INF = 1e100;
 
-@Service()
+@Injectable({ providedIn: 'root' })
 export class IncCalService {
   private readonly stats = RStatsUtils;
 
@@ -36,9 +36,7 @@ export class IncCalService {
       .diff(errores)
       .map((d, i) => Math.abs(d) / tiempoIntermedio[i]);
 
-    const uncertainty =
-      this.stats.mean(derivaIndividual) *
-      intervaloCalibracion;
+    const uncertainty = this.stats.mean(derivaIndividual) * intervaloCalibracion;
 
     return { uncertainty, dof: DOF_INF };
   }
@@ -107,10 +105,9 @@ export class IncCalService {
     if (!columnas?.length) {
       throw new Error('erroresPorOperador no puede estar vacío');
     }
-    return columnas.map(col =>
-      (col ?? []).filter(v => Number.isFinite(v))
-    );
+    return columnas.map(col => (col ?? []).filter(v => Number.isFinite(v)));
   }
+
   // 4. ESTABILIDAD — JCGM 100:2008 §4.3.3, §4.3.4
   calcularEstabilidad(input: EstabilidadInput): UncertaintyOutput {
     const { errores } = input;
@@ -172,29 +169,143 @@ export class IncCalService {
     return { uncertainty, dof: DOF_INF };
   }
 
-  private normalizarColumnas(input: {
-    datos?: number[][];
-    columnas?: number[][];
-  }): number[][] {
-    if (input.columnas && input.columnas.length) {
-      return input.columnas.map(col =>
-        (col ?? []).filter(v => Number.isFinite(v))
+  // ══════════════════════════════════════════════════════════════════
+  // 7. ANOVA: REPETIBILIDAD + REPRODUCIBILIDAD (portado de R)
+  //    Referencias: JCGM 100:2008 Annex H.5 & ANOVA
+  //
+  //    Entrada:
+  //      - dut: medidas del DUT por operador (Record<operador, number[]>)
+  //      - ref: medidas de la referencia por operador (misma longitud)
+  //      - porcentaje: true → error porcentual, false → error absoluto
+  //      - tipo: 'repetibilidad' | 'reproducibilidad'
+  //
+  //    Salida: UncertaintyOutput (genérica)
+  // ══════════════════════════════════════════════════════════════════
+  calcularAnova(
+    dut: Record<string, number[]>,
+    ref: Record<string, number[]>,
+    porcentaje: boolean,
+    tipo: 'repetibilidad' | 'reproducibilidad'
+  ): UncertaintyOutput {
+    const operadores = Object.keys(dut);
+    if (operadores.length === 0) {
+      throw new Error('dut no puede estar vacío');
+    }
+    if (operadores.length !== Object.keys(ref).length) {
+      throw new Error('dut y ref deben tener los mismos operadores');
+    }
+    for (const op of operadores) {
+      if (!Array.isArray(dut[op]) || !Array.isArray(ref[op])) {
+        throw new Error(`Los datos del operador "${op}" deben ser arreglos`);
+      }
+      if (dut[op].length !== ref[op].length) {
+        throw new Error(
+          `Para el operador "${op}", dut y ref deben tener la misma longitud`
+        );
+      }
+    }
+
+    // Limpieza pareada (equivalente a lapply(x[!is.na(x)]) pero preservando pares)
+    const dutLimpio: Record<string, number[]> = {};
+    const refLimpio: Record<string, number[]> = {};
+    for (const op of operadores) {
+      const dFiltrado: number[] = [];
+      const rFiltrado: number[] = [];
+      for (let i = 0; i < dut[op].length; i++) {
+        const d = dut[op][i];
+        const r = ref[op][i];
+        if (Number.isFinite(d) && Number.isFinite(r)) {
+          dFiltrado.push(d);
+          rFiltrado.push(r);
+        }
+      }
+      dutLimpio[op] = dFiltrado;
+      refLimpio[op] = rFiltrado;
+    }
+
+    // Errores por operador según el tipo seleccionado
+    const errores: Record<string, number[]> = {};
+    for (const op of operadores) {
+      const d = dutLimpio[op];
+      const r = refLimpio[op];
+      if (porcentaje) {
+        errores[op] = d.map((dv, i) => {
+          const rv = r[i];
+          return rv === 0 ? NaN : (100 * (dv - rv)) / Math.abs(rv);
+        });
+      } else {
+        errores[op] = d.map((dv, i) => dv - r[i]);
+      }
+    }
+
+    const ops = Object.keys(errores);
+    const columnas = ops.map(op => errores[op].filter(v => Number.isFinite(v)));
+
+    const n = columnas.map(c => c.length);
+    const k = columnas.length;
+    const N = n.reduce((a, b) => a + b, 0);
+
+    if (N === 0) {
+      throw new Error('No hay medidas válidas para calcular ANOVA');
+    }
+    if (k < 2) {
+      throw new Error('Se requieren al menos 2 operadores para ANOVA');
+    }
+
+    // n0 = (1/(k-1)) * (N - sum(n^2)/N)
+    const sumaN2 = n.reduce((acc, ni) => acc + ni * ni, 0);
+    const n0 = (1 / (k - 1)) * (N - sumaN2 / N);
+
+    if (n0 <= 0) {
+      throw new Error(
+        'n0 resultó no positivo; revisa la distribución de medidas por operador'
       );
     }
 
-    if (input.datos && input.datos.length) {
-      const filas = input.datos;
-      const ncols = Math.max(0, ...filas.map(f => f?.length ?? 0));
-      const cols: number[][] = Array.from({ length: ncols }, () => []);
-      for (const fila of filas) {
-        for (let c = 0; c < ncols; c++) {
-          const v = fila?.[c];
-          if (Number.isFinite(v)) cols[c].push(v as number);
-        }
-      }
-      return cols;
+    // Varianzas y dof por operador
+    const varianzas = columnas.map(col => {
+      const m = this.stats.mean(col);
+      const dof = col.length - 1;
+      if (dof <= 0) return { varianza: NaN, dof: 0 };
+      const varianza =
+        col.reduce((acc, x) => acc + (x - m) ** 2, 0) / dof;
+      return { varianza, dof };
+    });
+
+    const dof = varianzas.map(v => v.dof);
+    const sumaDof = dof.reduce((a, b) => a + b, 0);
+
+    if (sumaDof === 0) {
+      throw new Error(
+        'Cada operador necesita al menos 2 medidas válidas para calcular la varianza combinada'
+      );
     }
 
-    throw new Error('Debes proporcionar datos[][] o columnas[][]');
+    // pooled.var = sum(dof * variance) / sum(dof)
+    const pooledVar =
+      varianzas.reduce((acc, v) => acc + v.dof * v.varianza, 0) / sumaDof;
+
+    // Medias por operador y media global
+    const medias = columnas.map(col => this.stats.mean(col));
+    const mediaGlobal = this.stats.mean(columnas.flat());
+
+    // MS.entre = sum(n * (medias - mediaGlobal)^2) / (k - 1)
+    const msEntre =
+      medias.reduce((acc, m, i) => acc + n[i] * (m - mediaGlobal) ** 2, 0) /
+      (k - 1);
+
+    if (tipo === 'repetibilidad') {
+      // repetibilidad = sqrt(pooled.var / n0)
+      return {
+        uncertainty: Math.sqrt(pooledVar / n0),
+        dof: sumaDof,
+      };
+    }
+
+    // reproducibilidad = sqrt(max(0, (MS.entre - pooled.var) / n0))
+    return {
+      uncertainty: Math.sqrt(Math.max(0, (msEntre - pooledVar) / n0)),
+      dof: k - 1,
+    };
   }
 }

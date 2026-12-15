@@ -643,19 +643,41 @@ export class Calcrepetreprod implements OnInit {
     this.calculando = true;
     this.cdr.detectChanges();
 
-    try {
-      const repAbs = this.incCal.calcularRepetibilidad({
-        erroresPorOperador: erroresAbsolutos,
-      });
-      const repPct = this.incCal.calcularRepetibilidad({
-        erroresPorOperador: erroresPorcentuales,
-      });
-      const reprodAbs = this.incCal.calcularReproducibilidad({
-        erroresPorOperador: erroresAbsolutos,
-      });
-      const reprodPct = this.incCal.calcularReproducibilidad({
-        erroresPorOperador: erroresPorcentuales,
-      });
+      try {
+
+        const dutPorOperador: Record<string, number[]> = {};
+        const refPorOperador: Record<string, number[]> = {};
+
+        datosPorOperador.forEach((d, i) => {
+          const key = `op_${i}_${(d.etiqueta || 'tabla').replace(/\s+/g, '_')}`;
+          dutPorOperador[key] = d.dut.slice();
+          refPorOperador[key] = d.ref.slice();
+        });
+
+        const repAbs = this.incCal.calcularAnova(
+          dutPorOperador,
+          refPorOperador,
+          false,
+          'repetibilidad'
+        );
+        const repPct = this.incCal.calcularAnova(
+          dutPorOperador,
+          refPorOperador,
+          true,
+          'repetibilidad'
+        );
+        const reprodAbs = this.incCal.calcularAnova(
+          dutPorOperador,
+          refPorOperador,
+          false,
+          'reproducibilidad'
+        );
+        const reprodPct = this.incCal.calcularAnova(
+          dutPorOperador,
+          refPorOperador,
+          true,
+          'reproducibilidad'
+        );
 
       const ns = erroresAbsolutos.map((c) => c.length);
       const nMin = Math.min(...ns);
