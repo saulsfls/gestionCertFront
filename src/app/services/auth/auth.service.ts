@@ -2,7 +2,7 @@ import { Injectable, computed, signal } from '@angular/core';
 
 export interface User {
   id_user: string;       // ID técnico / externo de EspoCRM (ej. "6a5aa3a7f233bade6")
-  username: string;      // Nombre consistente para BD (created_by / updated_by) y vista
+  username: string;      // Usuario decodificado de espo-user-auth (o alias / id_user)
   espoToken: string;
   displayName?: string;  // Nombre completo opcional si se obtiene desde EspoCRM
 }
@@ -13,22 +13,22 @@ interface CachedUnlockToken {
   expiresAt: number;
 }
 
-// 🔑 Claves reales de EspoCRM (sin cambios)
+// Claves reales de EspoCRM
 const ESPO_USER_ID_KEY = 'espo-user-lastUserId';
 const ESPO_USER_AUTH_KEY = 'espo-user-auth';
 
-// 🔑 Claves locales en caché (localStorage)
+// Claves locales en caché (localStorage)
 const LOCAL_DISPLAY_NAME_KEY = 'app-local-display-name';
 const LOCAL_USER_ALIASES_KEY = 'app-local-user-aliases';
 const LOCAL_UNLOCK_TOKEN_KEY = 'app-local-unlock-token';
 
-// 🔑 Tiempo de vida del token en caché: 4 horas
+// Tiempo de vida del token en caché: 4 horas
 const UNLOCK_TTL_MS = 4 * 60 * 60 * 1000;
 
-// 🔑 Contraseña local fija (hardcoded)
+// Contraseña local fija (hardcoded)
 const LOCAL_PASSWORD = 'hvtestadmin';
 
-// 🔑 Mapa base de equivalencias ID EspoCRM -> username consistente en BD (max 30 chars)
+// Mapa base de equivalencias ID EspoCRM -> username en BD (max 30 chars)
 const DEFAULT_USER_ALIASES: Record<string, string> = {
   // '6a5aa3a7f233bade6': 'jmontoya',
 };
@@ -48,25 +48,25 @@ export class AuthService {
     if (!current) return 'Invitado';
     return (
       current.displayName?.trim() ||
-      this.normalizeAuditUsername(current.username, current.id_user)
+      this.resolveAuditUsername(current.username, current.id_user)
     );
   });
 
   /**
    * Valor seguro y consistente para guardar en `created_by` y `updated_by` (varchar(30))
-   * en MariaDB: nunca devuelve un hash crudo de 16+ caracteres.
+   * en MariaDB: prioriza el usuario decodificado / alias o el ID directo sin modificar.
    */
   readonly auditUsername = computed<string>(() => {
     const current = this._user();
     if (!current) return 'system';
-    return this.normalizeAuditUsername(current.username, current.id_user);
+    return this.resolveAuditUsername(current.username, current.id_user);
   });
 
   constructor() {
     this.registerStorageSync();
   }
 
-  // USUARIO Y NORMALIZACIÓN PARA BD / VISTA
+  // USUARIO Y RESOLUCIÓN PARA BD / VISTA
 
   getUser(): User | null {
     return this._user();
@@ -78,7 +78,7 @@ export class AuthService {
   }
 
   /**
-   * Devuelve el username normalizado (<= 30 caracteres, sin hashes opacos)
+   * Devuelve el usuario decodificado o ID directo (<= 30 caracteres)
    * listo para enviar al backend en `created_by` / `updated_by`.
    */
   getAuditUsername(): string {
@@ -86,15 +86,15 @@ export class AuthService {
   }
 
   /**
-   * Formatea cualquier ID o hash externo al formato legible usado en vista/BD.
-   * Ej.: "6a5aa3a7f233bade6" -> "usr_6a5aa3a7" (o el alias registrado).
+   * Devuelve el identificador o ID sin transformaciones artificiales (max 30 chars).
    */
   formatIdToReadableUser(rawId: string | null | undefined): string {
-    return this.normalizeAuditUsername('', rawId ?? '');
+    const clean = (rawId ?? '').trim();
+    return clean ? this.sanitizeDbUsername(clean) : 'unknown_user';
   }
 
   /**
-   * Registra una equivalencia entre un ID opaco de EspoCRM y su username real en BD,
+   * Registra una equivalencia entre un ID o usuario de EspoCRM y su valor en BD,
    * actualizando al usuario activo si coincide.
    */
   registerUserAlias(espoId: string, canonicalUsername: string): void {
@@ -189,13 +189,14 @@ export class AuthService {
     const cleanToken = espoToken.trim();
 
     const resolvedId = rawId || rawUsername;
-    const consistentUsername = this.normalizeAuditUsername(rawUsername, resolvedId);
+    // Conserva el usuario decodificado / proporcionado tal cual (sin prefijo usr_)
+    const resolvedUsername = this.resolveAuditUsername(rawUsername, resolvedId);
     const resolvedDisplayName =
       displayName?.trim() || this.readDisplayNameFromStorage() || undefined;
 
     const user: User = {
       id_user: resolvedId,
-      username: consistentUsername,
+      username: resolvedUsername,
       espoToken: cleanToken,
       displayName: resolvedDisplayName,
     };
@@ -206,7 +207,7 @@ export class AuthService {
       }
       localStorage.setItem(
         ESPO_USER_AUTH_KEY,
-        btoa(`${user.username}:${user.espoToken}`)
+        this.encodeBase64Utf8(`${user.username}:${user.espoToken}`)
       );
       if (resolvedDisplayName) {
         localStorage.setItem(LOCAL_DISPLAY_NAME_KEY, resolvedDisplayName);
@@ -264,26 +265,46 @@ export class AuthService {
     this._unlocked.set(false);
   }
 
-  // IDENTIDAD, NORMALIZACIÓN Y STORAGE / HELPERS
+  // DECODIFICACIÓN, RESOLUCIÓN Y STORAGE / HELPERS
 
   /**
-   * Detecta cadenas hexadecimales opacas de 16 a 128 caracteres
-   * (incluye IDs de 17 caracteres como "6a5aa3a7f233bade6").
+   * Decodifica `espo-user-auth` (Base64 con formato `usuario:token`)
+   * devolviendo el usuario decodificado sin alterar su valor.
    */
-  private looksLikeOpaqueId(value: string): boolean {
-    const v = value.trim();
-    return /^[a-f0-9]{16,128}$/i.test(v);
+  private decodeEspoAuth(rawAuth: string | null): { username: string; token: string } {
+    if (!rawAuth) {
+      return { username: '', token: '' };
+    }
+
+    try {
+      const decoded = this.decodeBase64Utf8(rawAuth.trim());
+      const sepIndex = decoded.indexOf(':');
+      if (sepIndex !== -1) {
+        return {
+          username: decoded.slice(0, sepIndex).trim(),
+          token: decoded.slice(sepIndex + 1).trim(),
+        };
+      }
+      return {
+        username: decoded.trim(),
+        token: '',
+      };
+    } catch {
+      return { username: '', token: '' };
+    }
   }
 
   /**
-   * Garantiza un username limpio, legible y compatible con `varchar(30)` en MariaDB.
+   * Resuelve el nombre a almacenar en BD / mostrar:
+   * 1. Alias explícito si existe para `id_user` o `username` decodificado.
+   * 2. Usuario decodificado (`rawUsername`) si viene informado.
+   * 3. `rawId` sin modificar si no hay `rawUsername`.
    */
-  private normalizeAuditUsername(rawUsername: string, rawId: string): string {
+  private resolveAuditUsername(rawUsername: string, rawId: string): string {
     const cleanUsername = rawUsername.trim();
     const cleanId = rawId.trim();
     const aliases = this.readAliasesFromStorage();
 
-    // 1. Si existe un alias explícito para el ID o el username recibido
     if (cleanId && aliases[cleanId]) {
       return this.sanitizeDbUsername(aliases[cleanId]);
     }
@@ -291,27 +312,30 @@ export class AuthService {
       return this.sanitizeDbUsername(aliases[cleanUsername]);
     }
 
-    // 2. Si el username ya es un nombre legible (no hash opaco)
-    if (cleanUsername && !this.looksLikeOpaqueId(cleanUsername)) {
-      return this.sanitizeDbUsername(cleanUsername);
-    }
-
-    // 3. Si el id_user es un nombre legible (no hash opaco)
-    if (cleanId && !this.looksLikeOpaqueId(cleanId)) {
-      return this.sanitizeDbUsername(cleanId);
-    }
-
-    // 4. Fallback determinista y corto para hashes/IDs opacos (ej. "usr_6a5aa3a7")
-    const opaqueSource = cleanId || cleanUsername;
-    if (opaqueSource) {
-      return this.sanitizeDbUsername(`usr_${opaqueSource.slice(0, 8).toLowerCase()}`);
-    }
-
-    return 'unknown_user';
+    const chosen = cleanUsername || cleanId;
+    return chosen ? this.sanitizeDbUsername(chosen) : 'unknown_user';
   }
 
   private sanitizeDbUsername(value: string): string {
     return value.trim().slice(0, 30);
+  }
+
+  private decodeBase64Utf8(base64: string): string {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
+  }
+
+  private encodeBase64Utf8(text: string): string {
+    const bytes = new TextEncoder().encode(text);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
   }
 
   private getActiveUserKey(): string | null {
@@ -448,26 +472,12 @@ export class AuthService {
       const displayName = this.readDisplayNameFromStorage();
       if (!rawAuth && !rawId) return null;
 
-      let rawUsername = '';
-      let token = '';
+      const { username: decodedUsername, token } = this.decodeEspoAuth(rawAuth);
+      const id_user = (rawId?.trim() || decodedUsername).trim();
+      if (!id_user && !decodedUsername && !token) return null;
 
-      if (rawAuth) {
-        try {
-          const decoded = atob(rawAuth);
-          const sepIndex = decoded.indexOf(':');
-          if (sepIndex !== -1) {
-            rawUsername = decoded.slice(0, sepIndex).trim();
-            token = decoded.slice(sepIndex + 1).trim();
-          }
-        } catch {
-          /* noop */
-        }
-      }
-
-      const id_user = (rawId?.trim() || rawUsername).trim();
-      if (!id_user && !rawUsername && !token) return null;
-
-      const username = this.normalizeAuditUsername(rawUsername, id_user);
+      // Almacena el usuario decodificado tal cual (o id_user sin modificar si no hubo username)
+      const username = this.resolveAuditUsername(decodedUsername, id_user);
 
       return {
         id_user,

@@ -69,7 +69,7 @@ export class IncaldbService {
 
   private currentActor(): string {
     const user = this.auth.getUser();
-    const id = user?.id_user?.trim();
+    const id = user?.username?.trim();
     return id && id.length > 0 ? id : 'system';
   }
 

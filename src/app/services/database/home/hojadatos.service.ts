@@ -29,7 +29,7 @@ export class HojadatosService {
   readonly error = this._error.asReadonly();
 
   private currentActor(): string {
-    return this.auth.getUser()?.id_user?.trim() || 'system';
+    return this.auth.getUser()?.username?.trim() || 'system';
   }
 
   private parseError(err: unknown): string {
