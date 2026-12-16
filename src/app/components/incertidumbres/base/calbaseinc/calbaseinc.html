@@ -1,4 +1,7 @@
 <div class="container-fluid py-4">
+  <h3 class="fw-bold text-danger mb-3">
+    <i class="bi bi-plus-slash-minus me-1"></i> Calculo de incertidumbres Base
+  </h3>
 
   <!-- ===================== FILTROS ===================== -->
   <div class="card shadow-sm mb-4">
@@ -18,7 +21,7 @@
             >
               <option value="">-- Selecciona un equipo --</option>
               <option *ngFor="let eq of equipmentIds" [value]="eq.id">
-                {{ eq.label }}
+                {{eq.id}} --- {{eq.nombre}}
               </option>
             </select>
         </div>
@@ -62,7 +65,7 @@
                       : '— Seleccione una hoja —') }}
             </option>
             <option *ngFor="let h of hojasDisponibles" [ngValue]="h.hojaId">
-              #{{ h.hojaId }} — {{ h.fechaHoja }} — {{ h.creadoPor }}
+              {{ h.hojaId }} --- {{ h.fechaHoja }} --- {{ h.creadoPor }}
               — Claves: {{ h.clavesPresentes.join(', ') || '—' }}
             </option>
           </select>

@@ -136,12 +136,14 @@ export class IncaldbService {
       pt: input.pt,
       uncertainty: input.uncertainty,
       dof: input.dof,
-      unit: this.normalizarUnit(input.unit),
+      unit: input.unit,
       dof_inf: input.dof_inf ? 1 : 0,
       obsolete: input.obsolete ? 1 : 0,
       data_sheet_ids,
       created_by: this.currentActor(),
     };
+
+    console.log(body);
 
     try {
       const res = await firstValueFrom(

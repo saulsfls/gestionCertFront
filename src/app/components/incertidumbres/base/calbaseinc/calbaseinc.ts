@@ -138,6 +138,7 @@ export class Calbaseinc implements OnInit {
 
   /** Umbral para considerar el dof como infinito (evita overflow en decimal(20,6)). */
   private readonly DOF_INF_UMBRAL = 1e6;
+  unit_val="";
 
   ngOnInit(): void {
     this.cargarEquipos();
@@ -369,16 +370,6 @@ export class Calbaseinc implements OnInit {
   }
 
 
-  private intervalosDistintosU4(): number[] {
-    const tablas = this.hojaSeleccionada?.tablas ?? [];
-    const valores = new Set<number>();
-    for (const t of tablas) {
-      if (!t.clave_u.includes('U4')) continue;
-      const ci = t.calibration_interval;
-      if (ci != null && Number.isFinite(ci) && ci > 0) valores.add(ci);
-    }
-    return Array.from(valores).sort((a, b) => a - b);
-  }
 
   onHojaChange(): void {
     if (this.selectedHojaId == null) {
@@ -455,92 +446,124 @@ export class Calbaseinc implements OnInit {
   }
 
   // ── Cálculo U1–U4 ──
-  async calcular(): Promise<void> {
-  if (!this.hojaSeleccionada) {
-    this.alert.warning('Selecciona una hoja de datos.', 'Sin hoja');
-    return;
+  private tieneClaveU(tabla: any, clave: string): boolean {
+    const raw = tabla?.clave_u;
+    if (Array.isArray(raw)) {
+      return raw.map((v) => String(v ?? '').trim()).includes(clave);
+    }
+    return String(raw ?? '').trim().includes(clave);
   }
 
-  this.calculando = true;
-  this.cdr.detectChanges();
-
-  try {
-    const res: ResultadoBase = {
-      referencia: null,
-      estabilidad: null,
-      sesgo: null,
-      deriva: null,
-    };
-    const calculos: CalculoDisponible[] = [];
-    const tablas = this.hojaSeleccionada.tablas;
-
-    // ── U1: Incertidumbre importada ──
-    {
-      try {
-        const t = tablas.find((x) => x.clave_u.includes('U1'));
-        if (!t) throw new Error('No hay tabla con clave U1');
-        const incs = this.incertidumbresDe(t);
-        if (incs.length === 0)
-          throw new Error('Sin columna "incertidumbre" en U1');
-
-        res.referencia = this.incCal.calcularReferencia({
-          incertidumbres: incs,
-        });
-        const norm = this.normalizarDof(res.referencia);
-        calculos.push({
-          clave: 'U1',
-          nombre: 'Incertidumbre importada',
-          descripcion: 'u_ref = incertidumbre / 2',
-          disponible: true,
-          uncertainty: res.referencia.uncertainty,
-          dof: norm.dof,
-          dofInf: norm.dofInf,
-        });
-      } catch (e: any) {
-        calculos.push({
-          clave: 'U1',
-          nombre: 'Incertidumbre importada',
-          descripcion: 'u_ref = incertidumbre / 2',
-          disponible: false,
-          motivo: e?.message ?? 'error',
-        });
-      }
+  async calcular(): Promise<void> {
+    if (!this.hojaSeleccionada) {
+      this.alert.warning('Selecciona una hoja de datos.', 'Sin hoja');
+      return;
     }
 
-    // ── U2: Estabilidad ──
-    {
-      try {
-          const tablasU2 = tablas.filter((x) =>
-            Array.isArray(x.clave_u) ? x.clave_u.includes('U2') : String(x.clave_u ?? '').includes('U2')
+    this.calculando = true;
+    this.cdr.detectChanges();
+
+    try {
+      const res: ResultadoBase = {
+        referencia: null,
+        estabilidad: null,
+        sesgo: null,
+        deriva: null,
+      };
+      const calculos: CalculoDisponible[] = [];
+      const tablas = Array.isArray(this.hojaSeleccionada.tablas)
+        ? this.hojaSeleccionada.tablas
+        : [];
+
+      // ── U1: Incertidumbre importada ──
+      {
+        try {
+          const t = tablas.find((x) => this.tieneClaveU(x, 'U1'));
+          if (!t) throw new Error('No hay tabla con clave U1');
+
+          const unidadInc = this.obtenerUnidadColumna(t, 'incertidumbre');
+          const unidadErr = this.obtenerUnidadColumna(t, 'error');
+          const unidadResuelta = this.validarMismaUnidad(
+            unidadErr ? [unidadInc, unidadErr] : [unidadInc],
+            'Incertidumbre importada (U1)'
           );
+
+          const incs = this.incertidumbresDe(t).filter(
+            (v): v is number => typeof v === 'number' && Number.isFinite(v)
+          );
+          if (incs.length === 0) {
+            throw new Error('Sin valores válidos en columna "incertidumbre" en U1');
+          }
+
+          res.referencia = this.incCal.calcularReferencia({
+            incertidumbres: incs,
+          });
+          const norm = this.normalizarDof(res.referencia);
+          calculos.push({
+            clave: 'U1',
+            nombre: 'Incertidumbre importada',
+            descripcion: `u_ref = incertidumbre / 2 (${unidadResuelta})`,
+            unit: unidadResuelta,
+            disponible: true,
+            uncertainty: res.referencia.uncertainty,
+            dof: norm.dof,
+            dofInf: norm.dofInf,
+          } as CalculoDisponible);
+        } catch (e: any) {
+          calculos.push({
+            clave: 'U1',
+            nombre: 'Incertidumbre importada',
+            descripcion: 'u_ref = incertidumbre / 2',
+            disponible: false,
+            motivo: e?.message ?? 'error',
+          });
+        }
+      }
+
+      // ── U2: Estabilidad ──
+      {
+        try {
+          const tablasU2 = tablas.filter((x) => this.tieneClaveU(x, 'U2'));
           if (tablasU2.length === 0) {
             throw new Error('No hay tablas con clave U2');
           }
 
-          // Ordenar del certificado más antiguo al más reciente si existe fecha disponible
+          // Ordenar del certificado más antiguo al más reciente si existe fecha válida
           const ordenadas = [...tablasU2].sort((a: any, b: any) => {
-            const fa = Date.parse(a?.date_cal ?? a?.columns?.[0]?.date_cal ?? a?.createdAt ?? '');
-            const fb = Date.parse(b?.date_cal ?? b?.columns?.[0]?.date_cal ?? b?.createdAt ?? '');
+            const fa = Date.parse(
+              a?.date_cal ?? a?.columns?.[0]?.date_cal ?? a?.createdAt ?? ''
+            );
+            const fb = Date.parse(
+              b?.date_cal ?? b?.columns?.[0]?.date_cal ?? b?.createdAt ?? ''
+            );
             if (Number.isFinite(fa) && Number.isFinite(fb)) return fa - fb;
             return 0;
           });
 
-          // Agrupar errores por certificado
+          // Agrupar errores por certificado y validar misma unidad en columnas
           const erroresPorCertificado = new Map<string, number[]>();
+          const unidadesU2: Array<string | null> = [];
 
           ordenadas.forEach((t: any, idx: number) => {
             const errs = this.erroresDe(t).filter(
-              (v) => typeof v === 'number' && Number.isFinite(v)
+              (v): v is number => typeof v === 'number' && Number.isFinite(v)
             );
             if (errs.length === 0) return;
 
+            const unidadErr = this.obtenerUnidadColumna(t, 'error');
+            const unidadInc = this.obtenerUnidadColumna(t, 'incertidumbre');
+            unidadesU2.push(unidadErr);
+            if (unidadInc) {
+              unidadesU2.push(unidadInc);
+            }
+
             const certKey = String(
               t?.certificate_id ??
-              t?.certificate ??
-              t?.columns?.[0]?.certificate ??
-              t?.table_id ??
-              t?.columns?.[0]?.table_id ??
-              `cert_${idx}`
+                t?.certificate ??
+                t?.columns?.[0]?.certificate ??
+                t?.table_id ??
+                t?.columns?.[0]?.table_id ??
+                `cert_${idx}`
             ).trim();
 
             const lista = erroresPorCertificado.get(certKey) ?? [];
@@ -548,28 +571,43 @@ export class Calbaseinc implements OnInit {
             erroresPorCertificado.set(certKey, lista);
           });
 
+          const unidadResuelta = this.validarMismaUnidad(
+            unidadesU2,
+            'Estabilidad (U2)'
+          );
+
           // Calcular la media de errores por cada certificado
           const mediasCertificados = Array.from(erroresPorCertificado.values()).map(
             (errs) => errs.reduce((acc, val) => acc + val, 0) / errs.length
           );
 
           if (mediasCertificados.length < 2) {
-            throw new Error('Se requieren al menos 2 certificados con errores para estimar estabilidad');
+            throw new Error(
+              'Se requieren al menos 2 certificados con errores para estimar estabilidad'
+            );
           }
 
-          console.log('Medias por certificado enviadas a estabilidad:', mediasCertificados);
-          res.estabilidad = this.incCal.calcularEstabilidad({ errores: mediasCertificados });
+          console.log(
+            'Medias por certificado enviadas a estabilidad:',
+            mediasCertificados,
+            'Unidad:',
+            unidadResuelta
+          );
+          res.estabilidad = this.incCal.calcularEstabilidad({
+            errores: mediasCertificados,
+          });
 
           const norm = this.normalizarDof(res.estabilidad);
           calculos.push({
             clave: 'U2',
             nombre: 'Estabilidad',
-            descripcion: 'Desviación estándar de las medias de error por certificado',
+            descripcion: `Desviación estándar de las medias de error por certificado (${unidadResuelta})`,
+            unit: unidadResuelta,
             disponible: true,
             uncertainty: res.estabilidad.uncertainty,
             dof: norm.dof,
             dofInf: norm.dofInf,
-          });
+          } as CalculoDisponible);
         } catch (e: any) {
           calculos.push({
             clave: 'U2',
@@ -579,177 +617,211 @@ export class Calbaseinc implements OnInit {
             motivo: e?.message ?? 'error',
           });
         }
-    }
-
-    // ── U3: Sesgo ──
-    {
-      try {
-        const t = tablas.find((x) => x.clave_u.includes('U3'));
-        if (!t) throw new Error('No hay tabla con clave U3');
-        const errores = this.erroresDe(t);
-        if (errores.length === 0) throw new Error('Sin errores en U3');
-
-        res.sesgo = this.incCal.calcularSesgo({
-          medidas: errores,
-          referencia: errores.map(() => 0),
-          porcentaje: false,
-        });
-        const norm = this.normalizarDof(res.sesgo);
-        calculos.push({
-          clave: 'U3',
-          nombre: 'Sesgo',
-          descripcion: '|media(error)| respecto a 0 %',
-          disponible: true,
-          uncertainty: res.sesgo.uncertainty,
-          dof: norm.dof,
-          dofInf: norm.dofInf,
-        });
-      } catch (e: any) {
-        calculos.push({
-          clave: 'U3',
-          nombre: 'Sesgo',
-          descripcion: '|media(error)| respecto a 0 %',
-          disponible: false,
-          motivo: e?.message ?? 'error',
-        });
       }
-    }
 
-    // ── U4: Deriva (entre certificaciones) ──
-    {
-      try {
-        const tabs = tablas
-          .filter((x) => x.clave_u.includes('U4'))
-          .map((x) => {
-            const errs = this.erroresDe(x);
-            const media =
-              errs.length > 0
-                ? errs.reduce((a, b) => a + b, 0) / errs.length
-                : NaN;
-            return {
-              fecha: x.date_cal ? new Date(x.date_cal).getTime() : 0,
-              media,
-              intervalo: x.calibration_interval,
-            };
-          })
-          .filter((x) => Number.isFinite(x.media))
-          .sort((a, b) => a.fecha - b.fecha);
+      // ── U3: Sesgo ──
+      {
+        try {
+          const t = tablas.find((x) => this.tieneClaveU(x, 'U3'));
+          if (!t) throw new Error('No hay tabla con clave U3');
 
-        if (tabs.length < 2) {
-          throw new Error('Se requieren ≥2 certificaciones (U4) para deriva');
-        }
-
-        // ── Resolver intervalo de calibración ──
-        const intervalos = Array.from(
-          new Set(
-            tabs
-              .map((t) => t.intervalo)
-              .filter(
-                (v): v is number =>
-                  v != null && Number.isFinite(v) && v > 0
-              )
-          )
-        ).sort((a, b) => a - b);
-
-        let intervaloCalibracion: number;
-
-        if (intervalos.length === 0) {
-          // Ninguna tabla lo declara → default
-          intervaloCalibracion = 0;
-        } else if (intervalos.length === 1) {
-          // Todas iguales → sin preguntar
-          intervaloCalibracion = intervalos[0];
-        } else {
-          // Hay varias opciones → preguntar con alert.prompt
-          const opciones = intervalos
-            .map((v) => `${v} mes${v === 1 ? '' : 'es'}`)
-            .join(', ');
-
-          const elegido = await this.alert.prompt(
-            `Las tablas U4 tienen intervalos de calibración distintos (${opciones}). ` +
-              `Indica cuál usar para el cálculo de la deriva (en meses):`,
-            'Intervalo de calibración',
-            {
-              prompt: {
-                inputType: 'number',
-                defaultValue: String(intervalos[0]),
-                placeholder: 'Ej. 12',
-              },
-            }
+          const unidadErr = this.obtenerUnidadColumna(t, 'error');
+          const unidadInc = this.obtenerUnidadColumna(t, 'incertidumbre');
+          const unidadResuelta = this.validarMismaUnidad(
+            unidadInc ? [unidadErr, unidadInc] : [unidadErr],
+            'Sesgo (U3)'
           );
 
-          // Cancelado por el usuario
-          if (elegido == null || String(elegido).trim() === '') {
-            this.calculando = false;
-            this.cdr.detectChanges();
-            this.alert.info(
-              'Cálculo cancelado: no se especificó intervalo de calibración.',
-              'Cancelado'
-            );
-            return;
-          }
+          const errores = this.erroresDe(t).filter(
+            (v): v is number => typeof v === 'number' && Number.isFinite(v)
+          );
+          if (errores.length === 0) throw new Error('Sin errores válidos en U3');
 
-          const n = Number(String(elegido).replace(',', '.'));
-          if (!Number.isFinite(n) || n <= 0) {
-            throw new Error(
-              `Intervalo de calibración inválido: "${elegido}". Debe ser un número > 0.`
-            );
-          }
-          intervaloCalibracion = n;
+          res.sesgo = this.incCal.calcularSesgo({
+            medidas: errores,
+            referencia: errores.map(() => 0),
+            porcentaje: false,
+          });
+          const norm = this.normalizarDof(res.sesgo);
+          calculos.push({
+            clave: 'U3',
+            nombre: 'Sesgo',
+            descripcion: `|media(error)| respecto a 0 (${unidadResuelta})`,
+            unit: unidadResuelta,
+            disponible: true,
+            uncertainty: res.sesgo.uncertainty,
+            dof: norm.dof,
+            dofInf: norm.dofInf,
+          } as CalculoDisponible);
+        } catch (e: any) {
+          calculos.push({
+            clave: 'U3',
+            nombre: 'Sesgo',
+            descripcion: '|media(error)| respecto a 0',
+            disponible: false,
+            motivo: e?.message ?? 'error',
+          });
         }
-
-        const erroresMedias = tabs.map((t) => t.media);
-        const meses = tabs.slice(1).map((t, i) => {
-          const dias = (t.fecha - tabs[i].fecha) / (1000 * 60 * 60 * 24);
-          return Math.max(dias / 30.44, 1);
-        });
-
-        res.deriva = this.incCal.calcularDeriva({
-          errores: erroresMedias,
-          tiempoIntermedio: meses,
-          intervaloCalibracion,
-        });
-        const norm = this.normalizarDof(res.deriva);
-        calculos.push({
-          clave: 'U4',
-          nombre: 'Deriva',
-          descripcion: `Cambio de error entre certificaciones (intervalo ${intervaloCalibracion} m)`,
-          disponible: true,
-          uncertainty: res.deriva.uncertainty,
-          dof: norm.dof,
-          dofInf: norm.dofInf,
-        });
-      } catch (e: any) {
-        calculos.push({
-          clave: 'U4',
-          nombre: 'Deriva',
-          descripcion: 'Cambio de error entre certificaciones',
-          disponible: false,
-          motivo: e?.message ?? 'error',
-        });
       }
+
+      // ── U4: Deriva (entre certificaciones) ──
+      {
+        try {
+          const candidatosU4 = tablas.filter((x) => this.tieneClaveU(x, 'U4'));
+          if (candidatosU4.length < 2) {
+            throw new Error('Se requieren ≥2 certificaciones (U4) para deriva');
+          }
+
+          const unidadesU4: Array<string | null> = [];
+          const tabs = candidatosU4
+            .map((x) => {
+              const unidadErr = this.obtenerUnidadColumna(x, 'error');
+              const unidadInc = this.obtenerUnidadColumna(x, 'incertidumbre');
+              unidadesU4.push(unidadErr);
+              if (unidadInc) {
+                unidadesU4.push(unidadInc);
+              }
+
+              const errs = this.erroresDe(x).filter(
+                (v): v is number => typeof v === 'number' && Number.isFinite(v)
+              );
+              const media =
+                errs.length > 0
+                  ? errs.reduce((a, b) => a + b, 0) / errs.length
+                  : NaN;
+              const fecha = x.date_cal ? new Date(x.date_cal).getTime() : NaN;
+
+              return {
+                fecha,
+                media,
+                intervalo: x.calibration_interval,
+              };
+            })
+            .filter(
+              (x) =>
+                Number.isFinite(x.media) &&
+                Number.isFinite(x.fecha) &&
+                x.fecha > 0
+            )
+            .sort((a, b) => a.fecha - b.fecha);
+
+          const unidadResuelta = this.validarMismaUnidad(
+            unidadesU4,
+            'Deriva (U4)'
+          );
+
+          if (tabs.length < 2) {
+            throw new Error(
+              'Se requieren ≥2 certificaciones válidas con fecha y error (U4) para deriva'
+            );
+          }
+
+          // ── Resolver intervalo de calibración ──
+          const intervalos = Array.from(
+            new Set(
+              tabs
+                .map((t) => t.intervalo)
+                .filter(
+                  (v): v is number =>
+                    v != null && Number.isFinite(v) && v > 0
+                )
+            )
+          ).sort((a, b) => a - b);
+
+          let intervaloCalibracion: number;
+
+          if (intervalos.length === 0) {
+            intervaloCalibracion = 0;
+          } else if (intervalos.length === 1) {
+            intervaloCalibracion = intervalos[0];
+          } else {
+            const opciones = intervalos
+              .map((v) => `${v} mes${v === 1 ? '' : 'es'}`)
+              .join(', ');
+
+            const elegido = await this.alert.prompt(
+              `Las tablas U4 tienen intervalos de calibración distintos (${opciones}). ` +
+                `Indica cuál usar para el cálculo de la deriva (en meses):`,
+              'Intervalo de calibración',
+              {
+                prompt: {
+                  inputType: 'number',
+                  defaultValue: String(intervalos[0]),
+                  placeholder: 'Ej. 12',
+                },
+              }
+            );
+
+            if (elegido == null || String(elegido).trim() === '') {
+              this.alert.info(
+                'Cálculo cancelado: no se especificó intervalo de calibración.',
+                'Cancelado'
+              );
+              return;
+            }
+
+            const n = Number(String(elegido).replace(',', '.'));
+            if (!Number.isFinite(n) || n <= 0) {
+              throw new Error(
+                `Intervalo de calibración inválido: "${elegido}". Debe ser un número > 0.`
+              );
+            }
+            intervaloCalibracion = n;
+          }
+
+          const erroresMedias = tabs.map((t) => t.media);
+          const meses = tabs.slice(1).map((t, i) => {
+            const dias = (t.fecha - tabs[i].fecha) / (1000 * 60 * 60 * 24);
+            return Math.max(dias / 30.44, 1);
+          });
+
+          res.deriva = this.incCal.calcularDeriva({
+            errores: erroresMedias,
+            tiempoIntermedio: meses,
+            intervaloCalibracion,
+          });
+          const norm = this.normalizarDof(res.deriva);
+          calculos.push({
+            clave: 'U4',
+            nombre: 'Deriva',
+            descripcion: `Cambio de error entre certificaciones (intervalo ${intervaloCalibracion} m, ${unidadResuelta})`,
+            unit: unidadResuelta,
+            disponible: true,
+            uncertainty: res.deriva.uncertainty,
+            dof: norm.dof,
+            dofInf: norm.dofInf,
+          } as CalculoDisponible);
+        } catch (e: any) {
+          calculos.push({
+            clave: 'U4',
+            nombre: 'Deriva',
+            descripcion: 'Cambio de error entre certificaciones',
+            disponible: false,
+            motivo: e?.message ?? 'error',
+          });
+        }
+      }
+
+      this.resultado = res;
+      this.calculos = calculos;
+      this.mostrarResultado = true;
+      this.guardadoExitoso = false;
+
+      const disponibles = calculos.filter((c) => c.disponible).length;
+      this.alert.success(
+        `Cálculo completado: ${disponibles} de ${calculos.length} componentes.`,
+        'Listo'
+      );
+    } catch (e: any) {
+      this.alert.error(
+        `Mala configuración del cálculo: ${e?.message || 'error en el cálculo.'}`,
+        'Mala configuración del cálculo'
+      );
+    } finally {
+      this.calculando = false;
+      this.cdr.detectChanges();
     }
-
-    this.resultado = res;
-    this.calculos = calculos;
-    this.mostrarResultado = true;
-    this.guardadoExitoso = false;
-
-    const disponibles = calculos.filter((c) => c.disponible).length;
-    this.alert.success(
-      `Cálculo completado: ${disponibles} de ${calculos.length} componentes.`,
-      'Listo'
-    );
-  } catch (e: any) {
-    this.alert.error(
-      `Mala configuración del cálculo: ${e?.message || 'error en el cálculo.'}`,
-      'Mala configuración del cálculo'
-    );
-  } finally {
-    this.calculando = false;
-    this.cdr.detectChanges();
   }
-}
 
   // ── Guardar ──
   async guardar(): Promise<void> {
@@ -812,6 +884,7 @@ export class Calbaseinc implements OnInit {
           equipment_id: this.selectedEquipmentId,
           pt: this.selectedPt,
           uncertainty: calc.uncertainty!,
+          unit: this.unit_val,
           dof,
           dof_inf: dofInf,
           obsolete: false,
@@ -1030,8 +1103,29 @@ export class Calbaseinc implements OnInit {
     });
   }
 
+  private obtenerUnidadColumna(tabla: any, key: 'error' | 'incertidumbre'): string | null {
+    const cols = Array.isArray(tabla?.columns) ? tabla.columns : [];
+    const col = cols.find((c: any) => String(c?.key ?? '').trim().toLowerCase() === key);
+    const unit = typeof col?.unit === 'string' ? col.unit.trim() : '';
+    return unit || null;
+  }
 
+  private validarMismaUnidad(unidades: Array<string | null>, contexto: string): string {
+    const limpias = unidades.filter((u): u is string => Boolean(u && u.trim()));
+    if (limpias.length === 0) {
+      throw new Error(`No se encontró unidad definida en columns para ${contexto}.`);
+    }
 
+    // Comparación exacta respetando kV vs V vs mV; ajusta si necesitas equivalencias
+    const primera = limpias[0];
+    const distintas = limpias.filter((u) => u !== primera);
+    if (distintas.length > 0) {
+      const todas = Array.from(new Set(limpias)).join(', ');
+      throw new Error(`Unidades incompatibles en ${contexto}: ${todas}. Deben coincidir.`);
+    }
+    this.unit_val = limpias[0]
+    return primera;
+  }
   get totalCalculos(): number {
     return this.calculos.length;
   }
