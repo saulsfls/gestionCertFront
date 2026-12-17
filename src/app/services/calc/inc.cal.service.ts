@@ -36,7 +36,7 @@ export class IncCalService {
       .diff(errores)
       .map((d, i) => Math.abs(d) / tiempoIntermedio[i]);
 
-    const uncertainty = this.stats.mean(derivaIndividual) * intervaloCalibracion;
+    const uncertainty = this.stats.mean(derivaIndividual) * intervaloCalibracion / Math.sqrt(3);
 
     return { uncertainty, dof: DOF_INF };
   }
@@ -144,7 +144,8 @@ export class IncCalService {
 
     let uncertainty: number;
     if (porcentaje) {
-      uncertainty = Math.abs(this.stats.mean(medidas));
+      const absMedidas = medidas.map((v) => Math.abs(v));
+      uncertainty = this.stats.mean(absMedidas);
     } else {
       if (!referencia) {
         throw new Error('referencia es obligatoria cuando porcentaje=false');
@@ -153,7 +154,8 @@ export class IncCalService {
         throw new Error('medidas y referencia deben tener la misma longitud');
       }
       const diffs = medidas.map((m, i) => m - referencia[i]);
-      uncertainty = Math.abs(this.stats.mean(diffs));
+      const absdiffs = diffs.map((v) => Math.abs(v));
+      uncertainty = this.stats.mean(absdiffs);
     }
 
     return { uncertainty, dof: DOF_INF };
@@ -169,18 +171,6 @@ export class IncCalService {
     return { uncertainty, dof: DOF_INF };
   }
 
-  // ══════════════════════════════════════════════════════════════════
-  // 7. ANOVA: REPETIBILIDAD + REPRODUCIBILIDAD (portado de R)
-  //    Referencias: JCGM 100:2008 Annex H.5 & ANOVA
-  //
-  //    Entrada:
-  //      - dut: medidas del DUT por operador (Record<operador, number[]>)
-  //      - ref: medidas de la referencia por operador (misma longitud)
-  //      - porcentaje: true → error porcentual, false → error absoluto
-  //      - tipo: 'repetibilidad' | 'reproducibilidad'
-  //
-  //    Salida: UncertaintyOutput (genérica)
-  // ══════════════════════════════════════════════════════════════════
   calcularAnova(
     dut: Record<string, number[]>,
     ref: Record<string, number[]>,
