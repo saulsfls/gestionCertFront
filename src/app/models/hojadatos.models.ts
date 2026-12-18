@@ -27,7 +27,6 @@ export interface DataSheet {
   id: number;
   equipment_id: string;
   pt: string;
-  /** JSON genérico. Puede venir como objeto o string según el backend. */
   data: Record<string, unknown> | string;
   created_by: string;
   created_at: string;
@@ -36,11 +35,6 @@ export interface DataSheet {
 }
 
 
-// Payloads de escritura
-// ------------------------------------------------------------
-// `created_by`, `updated_by` y `actor_id` los inyecta el SERVICIO
-// desde AuthService. Por eso NO están en estos tipos.
-// `data` viene ya parseado desde el COMPONENTE.
 
 
 export interface DataSheetCreate {
@@ -56,7 +50,6 @@ export interface DataSheetUpdate {
 }
 
 
-// Vínculos cal_data_sheet
 
 
 export interface VincularPayload {

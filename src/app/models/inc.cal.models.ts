@@ -4,6 +4,10 @@ export interface UncertaintyOutput {
   dof: number;
 }
 
+export interface ResolucionInput {
+  minSignifDigit: number;
+}
+
 // --- Entradas y Salidas de Deriva ---
 export interface DerivaInput {
   errores: number[];

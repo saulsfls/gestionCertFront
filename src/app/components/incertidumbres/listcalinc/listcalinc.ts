@@ -12,7 +12,7 @@ import {
 } from '../../../services/database/result/incaldb.service';
 import { HojadatosService } from '../../../services/database/home/hojadatos.service';
 import { IncertidumbreService } from '../../../services/database/home/incertidumbre.service';
-import { CalDataSheet } from '../../../services/database/result/cal.data.sheet.model';
+import { CalDataSheet } from '../../../services/database/result/incaldb.service';
 import { DataSheet } from '../../../models/hojadatos.models';
 import { Uncertainty } from '../../../models/incertidumbre.model';
 

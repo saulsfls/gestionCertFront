@@ -369,4 +369,20 @@ export class RStatsUtils {
     }
     return dofTot > 0 ? Math.sqrt(ss / dofTot) : 0;
   }
+
+  /** Media ponderada. R: weighted.mean(x, w) */
+  static weightedMean(xs: number[], weights: number[]): number {
+    const n = Math.min(xs?.length ?? 0, weights?.length ?? 0);
+    if (n === 0) return NaN;
+
+    let weightedSum = 0;
+    let weightTotal = 0;
+
+    for (let i = 0; i < n; i++) {
+      weightedSum += xs[i] * weights[i];
+      weightTotal += weights[i];
+    }
+
+    return weightTotal === 0 ? NaN : weightedSum / weightTotal;
+  }
 }

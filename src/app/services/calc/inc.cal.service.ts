@@ -8,6 +8,7 @@ import {
   ReferenciaInput,
   SesgoInput,
   UncertaintyOutput,
+  ResolucionInput
 } from '../../models/inc.cal.models';
 
 const DOF_INF = 1e100;
@@ -36,7 +37,7 @@ export class IncCalService {
       .diff(errores)
       .map((d, i) => Math.abs(d) / tiempoIntermedio[i]);
 
-    const uncertainty = this.stats.mean(derivaIndividual) * intervaloCalibracion / Math.sqrt(3);
+    const uncertainty = this.stats.weightedMean(derivaIndividual,tiempoIntermedio) * intervaloCalibracion / Math.sqrt(3);
 
     return { uncertainty, dof: DOF_INF };
   }
@@ -297,5 +298,17 @@ export class IncCalService {
       uncertainty: Math.sqrt(Math.max(0, (msEntre - pooledVar) / n0)),
       dof: k - 1,
     };
+  }
+
+  // 7. RESOLUCIÓN — JCGM 100:2008 Annex F.2.2.1
+  calcularResolucion(input: ResolucionInput): UncertaintyOutput {
+    const { minSignifDigit } = input;
+
+    if (!Number.isFinite(minSignifDigit) || minSignifDigit <= 0) {
+      throw new Error('minSignifDigit debe ser un número finito y positivo');
+    }
+
+    const uncertainty = minSignifDigit / Math.sqrt(12);
+    return { uncertainty, dof: DOF_INF };
   }
 }

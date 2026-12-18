@@ -15,9 +15,8 @@ import {
   CalUncertainty,
   IncaldbService,
 } from '../../../../services/database/result/incaldb.service';
-import { CalDataSheet } from '../../../../services/database/result/cal.data.sheet.model';
 import { IncertidumbreService } from '../../../../services/database/home/incertidumbre.service';
-import { DataSheet, DataSheetCreate } from '../../../../models/hojadatos.models';
+import { DataSheet } from '../../../../models/hojadatos.models';
 import { UncertaintyOutput } from '../../../../models/inc.cal.models';
 
 // ── Tipos locales ──
@@ -66,6 +65,23 @@ interface DatosOperador {
   ref: number[];
   absolutos: number[];
   porcentuales: number[];
+  valoresFormateados: string[];
+}
+
+interface CifraPorValor {
+  valor: number;
+  cifraSignificativa: number;
+  digitosResolucion: number;
+  decimales: number;
+}
+
+interface ResolucionDetalle {
+  cifraSignificativaMax: number;
+  digitosResolucion: number;
+  cifrasPorValor: CifraPorValor[];
+  hayCifrasDistintas: boolean;
+  valoresFormateados: string[];
+  uncertainty: number; // u = res/(2√3)
 }
 
 interface ResultadoCalculo {
@@ -86,6 +102,8 @@ interface ResultadoCalculo {
   reprodAbs: UncertaintyOutput;
   reprodPct: UncertaintyOutput;
 
+  resolucionDetalle: ResolucionDetalle;
+
   etiquetasColumnas: string[];
   usuariosColumnas: string[];
   mensaje?: string;
@@ -94,6 +112,16 @@ interface ResultadoCalculo {
 interface EquipoOpcion {
   id: string;
   nombre: string;
+}
+
+interface CalculoSeleccionable {
+  key: 'repAbs' | 'repPct' | 'reprodAbs' | 'reprodPct' | 'resolucion';
+  label: string;
+  unit: string;
+  uncertainty: number;
+  dof: number;
+  dofInf: boolean;
+  seleccionado: boolean;
 }
 
 @Component({
@@ -141,14 +169,31 @@ export class Calcrepetreprod implements OnInit {
   resultado: ResultadoCalculo | null = null;
   guardadoExitoso = false;
 
+  // ── Selección de cálculos para guardar ──
+  calculosSeleccionables: CalculoSeleccionable[] = [];
+
   private readonly CLAVE_REPETIBILIDAD    = 'U5';
   private readonly CLAVE_REPRODUCIBILIDAD = 'U6';
+  private readonly CLAVE_RESOLUCION       = 'U8';
 
   private hojaGuardadaId: number | null = null;
   private _todasLasTablas: TablaCmc[] = [];
 
   ngOnInit(): void {
     this.cargarEquipos();
+  }
+
+  // ── Getters de selección de cálculos ──
+  get nCalculosSeleccionados(): number {
+    return this.calculosSeleccionables.filter((c) => c.seleccionado).length;
+  }
+
+  get puedeGuardarSeleccionados(): boolean {
+    return (
+      !this.guardando &&
+      !this.guardadoExitoso &&
+      this.nCalculosSeleccionados > 0
+    );
   }
 
   // ── Carga de equipos ──
@@ -388,6 +433,7 @@ export class Calcrepetreprod implements OnInit {
     this.mostrarResultado = false;
     this.hojaGuardadaId = null;
     this.guardadoExitoso = false;
+    this.calculosSeleccionables = [];
 
     if (!this.selectedRefKey) return;
 
@@ -399,7 +445,6 @@ export class Calcrepetreprod implements OnInit {
       (t) => t.ref_value === refValue && t.unit === unit
     );
 
-    // Aquí se genera la selección aplicando la nueva detección automática
     this.selecciones = this.tablas.map((t) => ({
       seleccionada: true,
       columnaMedidaKey: this.detectarColumnaMedida(t) ?? '',
@@ -423,6 +468,7 @@ export class Calcrepetreprod implements OnInit {
     this.mostrarResultado = false;
     this.hojaGuardadaId = null;
     this.guardadoExitoso = false;
+    this.calculosSeleccionables = [];
     this.sinHojasParaPt = false;
     this.cdr.detectChanges();
   }
@@ -527,6 +573,122 @@ export class Calcrepetreprod implements OnInit {
     return m ? Number(m[0]) : NaN;
   }
 
+  // ── Cifras significativas y resolución ──
+  private cifraSignificativaDe(valor: number): {
+    cifraSignificativa: number;
+    decimales: number;
+  } {
+    const str = Math.abs(valor).toString();
+    let decimales = 0;
+
+    if (str.includes('.')) {
+      decimales = str.split('.')[1].length;
+    } else if (str.includes('e') || str.includes('E')) {
+      const m = str.match(/[eE]([+-]?\d+)/);
+      const exp = m ? parseInt(m[1], 10) : 0;
+      decimales = Math.max(0, -exp);
+    }
+
+    const cifraSignificativa =
+      decimales === 0 ? 1 : Math.pow(10, -decimales);
+    return { cifraSignificativa, decimales };
+  }
+
+  private contarDigitosResolucion(valor: number, decimales: number): number {
+    const abs = Math.abs(valor);
+    const enteros = abs >= 1 ? Math.floor(Math.log10(abs)) + 1 : 1;
+    const total = enteros + decimales;
+    // El último dígito es incierto → medio dígito
+    return decimales > 0 ? total - 0.5 : total + 0.5;
+  }
+
+  private formatearValoresConResolucion(
+    valores: number[],
+    resolucion: number
+  ): string[] {
+    const decimales =
+      resolucion >= 1 ? 0 : Math.round(-Math.log10(resolucion));
+    return valores.map((v) => {
+      if (!Number.isFinite(v)) return '';
+      return v.toFixed(decimales);
+    });
+  }
+
+  private construirResolucionDetalle(
+    datosPorOperador: DatosOperador[]
+  ): ResolucionDetalle {
+    // 1) Arreglo temporal con cifras significativas por valor medido
+    const cifrasPorValor: CifraPorValor[] = [];
+    for (const d of datosPorOperador) {
+      for (const v of d.dut) {
+        if (!Number.isFinite(v)) continue;
+        const { cifraSignificativa, decimales } =
+          this.cifraSignificativaDe(v);
+        const digitosResolucion = this.contarDigitosResolucion(v, decimales);
+        cifrasPorValor.push({
+          valor: v,
+          cifraSignificativa,
+          digitosResolucion,
+          decimales,
+        });
+      }
+    }
+
+    if (cifrasPorValor.length === 0) {
+      throw new Error(
+        'No hay valores medidos válidos para calcular la resolución.'
+      );
+    }
+
+    // 2) Cifra significativa más grande del arreglo
+    const cifraSignificativaMax = Math.max(
+      ...cifrasPorValor.map((c) => c.cifraSignificativa)
+    );
+
+    // 3) ¿Hay cifras distintas?
+    const cifrasUnicas = new Set(
+      cifrasPorValor.map((c) => c.cifraSignificativa)
+    );
+    const hayCifrasDistintas = cifrasUnicas.size > 1;
+
+    // 4) Dígitos de resolución representativos (primer valor)
+    const digitosResolucion = cifrasPorValor[0].digitosResolucion;
+
+    // 5) Formatear todos los valores con la misma cantidad de decimales
+    const decimalesMax =
+      cifraSignificativaMax >= 1
+        ? 0
+        : Math.round(-Math.log10(cifraSignificativaMax));
+    const valoresFormateados = cifrasPorValor.map((c) =>
+      c.valor.toFixed(decimalesMax)
+    );
+
+    // 6) u = res / (2√3) — se delega al servicio, pero lo replicamos para el detalle
+    const uncertainty = cifraSignificativaMax / (2 * Math.sqrt(3));
+
+    // 7) Imprimir en consola el arreglo temporal
+    console.log(
+      '[calcrepetreprod] Arreglo temporal de cifras significativas y resolución:',
+      {
+        cifrasPorValor,
+        minSignifDigit: cifraSignificativaMax,
+        resolucion: cifraSignificativaMax,
+        digitosResolucion,
+        hayCifrasDistintas,
+        uncertainty,
+      }
+    );
+
+    return {
+      cifraSignificativaMax,
+      digitosResolucion,
+      cifrasPorValor,
+      hayCifrasDistintas,
+      valoresFormateados,
+      uncertainty,
+    };
+  }
+
   // ── Cálculo ──
   async calcular(): Promise<void> {
     const seleccionadas = this.tablas
@@ -600,7 +762,8 @@ export class Calcrepetreprod implements OnInit {
       erroresPorcentuales.push(pctValidos);
 
       const etiqueta = `Hoja: ${t.hojaId} ${t.clave_u || 'tabla ' + (t.tablaIndex + 1)}`;
-      const usuario = t.createdBy && t.createdBy.trim() ? t.createdBy.trim() : '—';
+      const usuario =
+        t.createdBy && t.createdBy.trim() ? t.createdBy.trim() : '—';
 
       etiquetasColumnas.push(etiqueta);
       usuariosColumnas.push(usuario);
@@ -614,6 +777,7 @@ export class Calcrepetreprod implements OnInit {
         ref: ref.slice(),
         absolutos: abs.slice(),
         porcentuales: pct.slice(),
+        valoresFormateados: [],
       });
     }
 
@@ -643,41 +807,74 @@ export class Calcrepetreprod implements OnInit {
     this.calculando = true;
     this.cdr.detectChanges();
 
-      try {
+    try {
+      // ── 1) Resolución (cifras significativas + u = res/(2√3)) ──
+      const resolucionDetalle =
+        this.construirResolucionDetalle(datosPorOperador);
 
-        const dutPorOperador: Record<string, number[]> = {};
-        const refPorOperador: Record<string, number[]> = {};
+      if (resolucionDetalle.hayCifrasDistintas) {
+        const distintas = Array.from(
+          new Set(
+            resolucionDetalle.cifrasPorValor.map((c) => c.cifraSignificativa)
+          )
+        ).sort((a, b) => a - b);
+        this.alert.warning(
+          `Se detectaron diferentes cifras significativas en los valores medidos ` +
+            `(${distintas.join(', ')}). Se usará la cifra significativa más grande: ` +
+            `${resolucionDetalle.cifraSignificativaMax}.`,
+          'Cifras significativas distintas'
+        );
+      }
 
-        datosPorOperador.forEach((d, i) => {
-          const key = `op_${i}_${(d.etiqueta || 'tabla').replace(/\s+/g, '_')}`;
-          dutPorOperador[key] = d.dut.slice();
-          refPorOperador[key] = d.ref.slice();
-        });
+      // ── 2) Repetibilidad / Reproducibilidad (ANOVA) ──
+      const dutPorOperador: Record<string, number[]> = {};
+      const refPorOperador: Record<string, number[]> = {};
 
-        const repAbs = this.incCal.calcularAnova(
-          dutPorOperador,
-          refPorOperador,
-          false,
-          'repetibilidad'
+      datosPorOperador.forEach((d, i) => {
+        const key = `op_${i}_${(d.etiqueta || 'tabla').replace(/\s+/g, '_')}`;
+        dutPorOperador[key] = d.dut.slice();
+        refPorOperador[key] = d.ref.slice();
+      });
+
+      const repAbs = this.incCal.calcularAnova(
+        dutPorOperador,
+        refPorOperador,
+        false,
+        'repetibilidad'
+      );
+      const repPct = this.incCal.calcularAnova(
+        dutPorOperador,
+        refPorOperador,
+        true,
+        'repetibilidad'
+      );
+      const reprodAbs = this.incCal.calcularAnova(
+        dutPorOperador,
+        refPorOperador,
+        false,
+        'reproducibilidad'
+      );
+      const reprodPct = this.incCal.calcularAnova(
+        dutPorOperador,
+        refPorOperador,
+        true,
+        'reproducibilidad'
+      );
+
+      // ── 3) Resolución vía servicio (misma estructura que los demás) ──
+      const resolucion = this.incCal.calcularResolucion({
+        minSignifDigit: resolucionDetalle.cifraSignificativaMax,
+      });
+
+      // Aplicar valores formateados por operador
+      let cursor = 0;
+      for (const d of datosPorOperador) {
+        d.valoresFormateados = resolucionDetalle.valoresFormateados.slice(
+          cursor,
+          cursor + d.dut.length
         );
-        const repPct = this.incCal.calcularAnova(
-          dutPorOperador,
-          refPorOperador,
-          true,
-          'repetibilidad'
-        );
-        const reprodAbs = this.incCal.calcularAnova(
-          dutPorOperador,
-          refPorOperador,
-          false,
-          'reproducibilidad'
-        );
-        const reprodPct = this.incCal.calcularAnova(
-          dutPorOperador,
-          refPorOperador,
-          true,
-          'reproducibilidad'
-        );
+        cursor += d.dut.length;
+      }
 
       const ns = erroresAbsolutos.map((c) => c.length);
       const nMin = Math.min(...ns);
@@ -699,18 +896,72 @@ export class Calcrepetreprod implements OnInit {
         repPct,
         reprodAbs,
         reprodPct,
+        resolucionDetalle: {
+          ...resolucionDetalle,
+          uncertainty: resolucion.uncertainty,
+        },
         etiquetasColumnas,
         usuariosColumnas,
         mensaje: longitudesDistintas
           ? `Las columnas tienen longitudes distintas (n entre ${nMin} y ${nMax}). Esto puede afectar el cálculo del CMC.`
           : undefined,
       };
+
+      // ── 4) Construir los 5 cálculos seleccionables ──
+      this.calculosSeleccionables = [
+        {
+          key: 'repAbs',
+          label: 'Repetibilidad absoluta',
+          unit: unit,
+          uncertainty: repAbs.uncertainty,
+          dof: repAbs.dof,
+          dofInf: false,
+          seleccionado: true,
+        },
+        {
+          key: 'repPct',
+          label: 'Repetibilidad porcentual',
+          unit: '%',
+          uncertainty: repPct.uncertainty,
+          dof: repPct.dof,
+          dofInf: false,
+          seleccionado: true,
+        },
+        {
+          key: 'reprodAbs',
+          label: 'Reproducibilidad absoluta',
+          unit: unit,
+          uncertainty: reprodAbs.uncertainty,
+          dof: reprodAbs.dof,
+          dofInf: false,
+          seleccionado: true,
+        },
+        {
+          key: 'reprodPct',
+          label: 'Reproducibilidad porcentual',
+          unit: '%',
+          uncertainty: reprodPct.uncertainty,
+          dof: reprodPct.dof,
+          dofInf: false,
+          seleccionado: true,
+        },
+        {
+          key: 'resolucion',
+          label: 'Resolución (Tipo B rectangular)',
+          unit: unit,
+          uncertainty: resolucion.uncertainty,
+          dof: resolucion.dof, // 0
+          dofInf: true,
+          seleccionado: true,
+        },
+      ];
+
       this.mostrarResultado = true;
       this.hojaGuardadaId = null;
       this.guardadoExitoso = false;
 
       this.alert.success(
-        `Cálculo completado: ${erroresAbsolutos.length} tablas (4 incertidumbres).`,
+        `Cálculo completado: ${erroresAbsolutos.length} tablas (5 incertidumbres).`,
         'Listo'
       );
     } catch (e: any) {
@@ -724,7 +975,7 @@ export class Calcrepetreprod implements OnInit {
     }
   }
 
-  // ── Guardar (4 registros con unit) ──
+  // ── Guardar (solo cálculos seleccionados) ──
   async guardar(): Promise<void> {
     if (!this.resultado) {
       this.alert.warning('No hay resultado para guardar.', 'Sin datos');
@@ -732,17 +983,40 @@ export class Calcrepetreprod implements OnInit {
     }
     if (this.guardando || this.guardadoExitoso) return;
 
+    const seleccionados = this.calculosSeleccionables.filter(
+      (c) => c.seleccionado
+    );
+    if (seleccionados.length === 0) {
+      this.alert.warning(
+        'Selecciona al menos un cálculo para guardar.',
+        'Sin selección'
+      );
+      return;
+    }
+
     this.guardando = true;
     this.cdr.detectChanges();
 
     try {
-      const repCatalog = await this.obtenerIncertidumbrePorClave(
-        this.CLAVE_REPETIBILIDAD
-      );
-      const reprodCatalog = await this.obtenerIncertidumbrePorClave(
-        this.CLAVE_REPRODUCIBILIDAD
-      );
+      // ── Catálogos necesarios ──
+      const catalogoMap: Record<string, { id: number }> = {};
+      const clavesNecesarias = new Set<string>();
 
+      for (const c of seleccionados) {
+        if (c.key === 'repAbs' || c.key === 'repPct') {
+          clavesNecesarias.add(this.CLAVE_REPETIBILIDAD);
+        } else if (c.key === 'reprodAbs' || c.key === 'reprodPct') {
+          clavesNecesarias.add(this.CLAVE_REPRODUCIBILIDAD);
+        } else if (c.key === 'resolucion') {
+          clavesNecesarias.add(this.CLAVE_RESOLUCION);
+        }
+      }
+
+      for (const clave of clavesNecesarias) {
+        catalogoMap[clave] = await this.obtenerIncertidumbrePorClave(clave);
+      }
+
+      // ── Hojas usadas ──
       const hojasUsadas = new Set<number>();
       this.tablas.forEach((t, i) => {
         if (this.selecciones[i]?.seleccionada && t.hojaId != null) {
@@ -752,71 +1026,40 @@ export class Calcrepetreprod implements OnInit {
       });
 
       if (hojasUsadas.size === 0) {
-        throw new Error('No hay hojas seleccionadas para vincular el resultado.');
+        throw new Error(
+          'No hay hojas seleccionadas para vincular el resultado.'
+        );
       }
 
       const dataSheetIds = Array.from(hojasUsadas).sort((a, b) => a - b);
 
-      const unitAbs = this.resultado.unit || null;
-      const unitPct = '%';
-
+      // ── Crear registros ──
       const creados: CalUncertainty[] = [];
       try {
-        creados.push(
-          await this.incaldb.crearCalUncertaintyConHojas({
-            u_id: repCatalog.id,
-            equipment_id: this.selectedEquipmentId,
-            pt: this.selectedPt,
-            uncertainty: this.resultado.repAbs.uncertainty,
-            dof: this.resultado.repAbs.dof,
-            unit: unitAbs,
-            dof_inf: false,
-            obsolete: false,
-            data_sheet_ids: dataSheetIds,
-          })
-        );
+        for (const c of seleccionados) {
+          let u_id: number;
+          if (c.key === 'repAbs' || c.key === 'repPct') {
+            u_id = catalogoMap[this.CLAVE_REPETIBILIDAD].id;
+          } else if (c.key === 'reprodAbs' || c.key === 'reprodPct') {
+            u_id = catalogoMap[this.CLAVE_REPRODUCIBILIDAD].id;
+          } else {
+            u_id = catalogoMap[this.CLAVE_RESOLUCION].id;
+          }
 
-        creados.push(
-          await this.incaldb.crearCalUncertaintyConHojas({
-            u_id: repCatalog.id,
-            equipment_id: this.selectedEquipmentId,
-            pt: this.selectedPt,
-            uncertainty: this.resultado.repPct.uncertainty,
-            dof: this.resultado.repPct.dof,
-            unit: unitPct,
-            dof_inf: false,
-            obsolete: false,
-            data_sheet_ids: dataSheetIds,
-          })
-        );
-
-        creados.push(
-          await this.incaldb.crearCalUncertaintyConHojas({
-            u_id: reprodCatalog.id,
-            equipment_id: this.selectedEquipmentId,
-            pt: this.selectedPt,
-            uncertainty: this.resultado.reprodAbs.uncertainty,
-            dof: this.resultado.reprodAbs.dof,
-            unit: unitAbs,
-            dof_inf: false,
-            obsolete: false,
-            data_sheet_ids: dataSheetIds,
-          })
-        );
-
-        creados.push(
-          await this.incaldb.crearCalUncertaintyConHojas({
-            u_id: reprodCatalog.id,
-            equipment_id: this.selectedEquipmentId,
-            pt: this.selectedPt,
-            uncertainty: this.resultado.reprodPct.uncertainty,
-            dof: this.resultado.reprodPct.dof,
-            unit: unitPct,
-            dof_inf: false,
-            obsolete: false,
-            data_sheet_ids: dataSheetIds,
-          })
-        );
+          creados.push(
+            await this.incaldb.crearCalUncertaintyConHojas({
+              u_id,
+              equipment_id: this.selectedEquipmentId,
+              pt: this.selectedPt,
+              uncertainty: c.uncertainty,
+              dof: c.dof,
+              unit: c.unit,
+              dof_inf: c.dofInf,
+              obsolete: false,
+              data_sheet_ids: dataSheetIds,
+            })
+          );
+        }
       } catch (errParcial) {
         for (const c of creados) {
           await this.incaldb.eliminarCalUncertainty(c.id).catch(() => null);
@@ -827,16 +1070,26 @@ export class Calcrepetreprod implements OnInit {
       this.guardadoExitoso = true;
 
       this.alert.success(
-        `Guardados 4 registros (rep/reprod × abs/%): ` +
-          `u_rep_abs=${this.resultado.repAbs.uncertainty.toExponential(3)}, ` +
-          `u_rep_pct=${this.resultado.repPct.uncertainty.toExponential(3)}, ` +
-          `u_reprod_abs=${this.resultado.reprodAbs.uncertainty.toExponential(3)}, ` +
-          `u_reprod_pct=${this.resultado.reprodPct.uncertainty.toExponential(3)}.`,
+        `Guardados ${creados.length} cálculo(s): ` +
+          seleccionados
+            .map(
+              (c) =>
+                `${c.label} (u=${c.uncertainty.toExponential(3)}${c.dofInf ? ', dof=∞' : `, dof=${c.dof}`})`
+            )
+            .join('; ') +
+          '.',
         'Guardado'
       );
 
-      console.log('[calcrepetreprod] Guardado OK (4 registros)', {
+      console.log('[calcrepetreprod] Guardado OK', {
         hojas: dataSheetIds,
+        seleccionados: seleccionados.map((c) => ({
+          key: c.key,
+          label: c.label,
+          u: c.uncertainty,
+          dof: c.dof,
+          dof_inf: c.dofInf,
+        })),
         cal_uncertainty: creados,
       });
     } catch (e: any) {
@@ -911,7 +1164,7 @@ export class Calcrepetreprod implements OnInit {
 
     r.datosPorOperador.forEach((d) => {
       headerDut.push(d.etiqueta, '', '');
-      headerRef.push('dut', 'ref', 'error');
+      headerRef.push('dut', 'dut (formateado)', 'ref');
       headerUser.push(d.usuario || '—', '', '');
       headerCols.push(
         `medida=${d.columnaMedidaKey} | ref=${d.columnaReferenciaKey}`,
@@ -931,8 +1184,8 @@ export class Calcrepetreprod implements OnInit {
         if (f < d.dut.length) {
           fila.push(
             this.fmt(d.dut[f]),
-            this.fmt(d.ref[f]),
-            this.fmt(d.absolutos[f])
+            d.valoresFormateados[f] ?? '',
+            this.fmt(d.ref[f])
           );
         } else {
           fila.push('', '', '');
@@ -994,25 +1247,39 @@ export class Calcrepetreprod implements OnInit {
     row(['Última calibración patrón', this.calibracionPatron ?? '—']);
     row(['Próxima calibración patrón', this.proximaCalibracionPatron ?? '—']);
     lineas.push('');
+
     row(['Repetibilidad absoluta']);
     row(['u', this.fmt(r.repAbs.uncertainty)]);
     row(['dof', this.fmt(r.repAbs.dof)]);
     row(['unit', r.unit]);
     lineas.push('');
+
     row(['Repetibilidad porcentual']);
     row(['u', this.fmt(r.repPct.uncertainty)]);
     row(['dof', this.fmt(r.repPct.dof)]);
     row(['unit', '%']);
     lineas.push('');
+
     row(['Reproducibilidad absoluta']);
     row(['u', this.fmt(r.reprodAbs.uncertainty)]);
     row(['dof', this.fmt(r.reprodAbs.dof)]);
     row(['unit', r.unit]);
     lineas.push('');
+
     row(['Reproducibilidad porcentual']);
     row(['u', this.fmt(r.reprodPct.uncertainty)]);
     row(['dof', this.fmt(r.reprodPct.dof)]);
     row(['unit', '%']);
+    lineas.push('');
+
+    row(['Resolución (Tipo B rectangular)']);
+    row(['cifra significativa (máx.)', r.resolucionDetalle.cifraSignificativaMax]);
+    row(['dígitos de resolución', r.resolucionDetalle.digitosResolucion]);
+    row(['u = res/(2√3)', this.fmt(r.resolucionDetalle.uncertainty)]);
+    row(['dof', '0']);
+    row(['dof_inf', '1 (infinito)']);
+    row(['hay cifras distintas', r.resolucionDetalle.hayCifrasDistintas ? 'Sí' : 'No']);
+    row(['unit', r.unit]);
 
     const csv = '\uFEFF' + lineas.join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -1030,7 +1297,9 @@ export class Calcrepetreprod implements OnInit {
 
   private fmt(n: number): string {
     if (!Number.isFinite(n)) return '';
-    return Math.abs(n) < 1e-3 ? n.toExponential(6) : n.toFixed(6).replace(/\.?0+$/, '');
+    return Math.abs(n) < 1e-3
+      ? n.toExponential(6)
+      : n.toFixed(6).replace(/\.?0+$/, '');
   }
 
   fmt4(n: number | null | undefined): string {

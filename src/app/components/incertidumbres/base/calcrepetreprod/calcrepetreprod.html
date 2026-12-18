@@ -1,7 +1,8 @@
 <div class="container-fluid py-4">
-<h3 class="fw-bold text-danger mb-3">
+  <h3 class="fw-bold text-danger mb-3">
     <i class="bi bi-plus-slash-minus me-1"></i> Calculo de Reproducibilidad y Repetibilidad
-</h3>
+  </h3>
+
   <!-- ===================== FILTROS ===================== -->
   <div class="card shadow-sm mb-4">
     <div class="card-body">
@@ -223,16 +224,6 @@
         <button type="button" class="btn btn-sm btn-outline-success" (click)="exportarExcel()">
           <i class="bi bi-file-earmark-excel me-1"></i>Guardar Excel
         </button>
-        <button type="button"
-                class="btn btn-sm"
-                [ngClass]="guardadoExitoso ? 'btn-outline-success' : 'btn-success'"
-                (click)="guardar()"
-                [disabled]="guardando || guardadoExitoso || !resultado">
-          <span *ngIf="guardando" class="spinner-border spinner-border-sm me-1"></span>
-          <i *ngIf="!guardando && !guardadoExitoso" class="bi bi-floppy me-1"></i>
-          <i *ngIf="guardadoExitoso" class="bi bi-check-circle-fill me-1"></i>
-          {{ guardando ? 'Guardando…' : (guardadoExitoso ? 'Guardado' : 'Guardar') }}
-        </button>
       </div>
     </div>
 
@@ -250,7 +241,7 @@
       <div class="row g-3 mb-3">
         <div class="col-6 col-md-3">
           <div class="border rounded p-3 text-center bg-light">
-            <div class="small text-muted"><i class="bi bi-table me-1"></i>Tablas usadas en el calculo</div>
+            <div class="small text-muted"><i class="bi bi-table me-1"></i>Tablas usadas</div>
             <div class="fw-bold fs-5">{{ resultado.nTablas }}</div>
           </div>
         </div>
@@ -263,85 +254,136 @@
         <div class="col-6 col-md-3">
           <div class="border rounded p-3 text-center bg-light"
                [class.border-warning]="resultado.longitudesDistintas">
-            <div class="small text-muted"><i class="bi bi-arrows-expand me-1"></i>Numero mínimo / máximo</div>
+            <div class="small text-muted"><i class="bi bi-arrows-expand me-1"></i>Mín / Máx</div>
             <div class="fw-bold fs-5">{{ resultado.nMin }} / {{ resultado.nMax }}</div>
           </div>
         </div>
         <div class="col-6 col-md-3">
           <div class="border rounded p-3 text-center bg-light">
-            <div class="small text-muted"><i class="bi bi-rulers me-1"></i>Unidad de la toma de datos </div>
+            <div class="small text-muted"><i class="bi bi-rulers me-1"></i>Unidad</div>
             <div class="fw-bold fs-5">{{ resultado.unit || '—' }}</div>
           </div>
         </div>
       </div>
 
-      <!-- Incertidumbres: Repetibilidad -->
-      <h6 class="fw-bold mt-4 mb-2"><i class="bi bi-arrow-repeat me-1"></i>Repetibilidad</h6>
+      <!-- ===================== CARD DE 5 CÁLCULOS SELECCIONABLES ===================== -->
+      <h6 class="fw-bold mt-4 mb-2">
+        <i class="bi bi-check2-square me-1"></i>Cálculos a guardar
+        <span class="badge bg-success ms-1">{{ nCalculosSeleccionados }} seleccionado(s)</span>
+      </h6>
+
+      <div class="card border-primary mb-4">
+        <div class="table-responsive">
+          <table class="table table-hover table-bordered align-middle mb-0">
+            <thead class="table-primary">
+              <tr>
+                <th style="width: 50px;" class="text-center">
+                  <i class="bi bi-check2-square"></i>
+                </th>
+                <th><i class="bi bi-tag me-1"></i>Cálculo</th>
+                <th class="text-end"><i class="bi bi-calculator me-1"></i>u</th>
+                <th class="text-end"><i class="bi bi-diagram-3 me-1"></i>DOF</th>
+                <th><i class="bi bi-rulers me-1"></i>Unidad</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let c of calculosSeleccionables"
+                  [ngClass]="{ 'table-success': c.seleccionado }">
+                <td class="text-center">
+                  <input type="checkbox"
+                         class="form-check-input"
+                         [(ngModel)]="c.seleccionado"
+                         [disabled]="guardando || guardadoExitoso">
+                </td>
+                <td class="fw-semibold">
+                  {{ c.label }}
+                  <span *ngIf="c.dofInf" class="badge bg-info text-dark ms-1" title="Grados de libertad infinitos">
+                    <i class="bi bi-infinity"></i> ∞
+                  </span>
+                </td>
+                <td class="text-end fw-bold">{{ fmt4(c.uncertainty) }}</td>
+                <td class="text-end">
+                  <span *ngIf="!c.dofInf">{{ fmt4(c.dof) }}</span>
+                  <span *ngIf="c.dofInf" class="text-muted">∞</span>
+                </td>
+                <td>{{ c.unit || '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card-footer bg-light d-flex justify-content-end align-items-center gap-2 flex-wrap">
+          <span class="text-muted small me-auto">
+            <i class="bi bi-info-circle me-1"></i>
+            Selecciona los cálculos que deseas guardar ({{ nCalculosSeleccionados }} de {{ calculosSeleccionables.length }})
+          </span>
+          <button type="button"
+                  class="btn btn-success"
+                  (click)="guardar()"
+                  [disabled]="!puedeGuardarSeleccionados">
+            <span *ngIf="guardando" class="spinner-border spinner-border-sm me-1"></span>
+            <i *ngIf="!guardando && !guardadoExitoso" class="bi bi-floppy me-1"></i>
+            <i *ngIf="guardadoExitoso" class="bi bi-check-circle-fill me-1"></i>
+            {{ guardando ? 'Guardando…' : (guardadoExitoso ? 'Guardado' : 'Guardar (' + nCalculosSeleccionados + ')') }}
+          </button>
+        </div>
+      </div>
+
+      <!-- ===================== RESOLUCIÓN (DETALLE) ===================== -->
+      <h6 class="fw-bold mt-4 mb-2">
+        <i class="bi bi-rulers me-1"></i>Resolución (Tipo B rectangular)
+      </h6>
+
       <div class="row g-3 mb-3">
-        <div class="col-12 col-md-6">
-          <div class="border rounded p-3 bg-info bg-opacity-10 border-info">
+        <div class="col-12 col-md-4">
+          <div class="border rounded p-3 bg-secondary bg-opacity-10 border-secondary h-100">
             <div class="small text-muted">
-              <i class="bi bi-rulers me-1"></i>U &nbsp;<sub>Repetibilidad,abs</sub>
-              <span class="badge bg-secondary ms-1">{{ resultado.unit || 'unidad' }}</span>
+              <i class="bi bi-bullseye me-1"></i>Cifra significativa (máx.)
             </div>
-            <div class="fw-bold fs-4">{{ fmt4(resultado.repAbs.uncertainty) }} {{ resultado.unit || 'unidad' }}</div>
+            <div class="fw-bold fs-4">{{ resultado.resolucionDetalle.cifraSignificativaMax }}</div>
             <div class="small text-muted">
-              <i class="bi bi-diagram-3 me-1"></i>
-              Grados de libertad: {{ fmt4(resultado.repAbs.dof) }}
+              <i class="bi bi-info-circle me-1"></i>Resolución del instrumento
             </div>
           </div>
         </div>
-        <div class="col-12 col-md-6">
-          <div class="border rounded p-3 bg-info bg-opacity-10 border-info">
+        <div class="col-12 col-md-4">
+          <div class="border rounded p-3 bg-secondary bg-opacity-10 border-secondary h-100">
             <div class="small text-muted">
-              <i class="bi bi-percent me-1"></i>U &nbsp;<sub>Repetibilidad,pct</sub>
-              <span class="badge bg-secondary ms-1">%</span>
+              <i class="bi bi-123 me-1"></i>Dígitos de resolución
+            </div>
+            <div class="fw-bold fs-4">{{ resultado.resolucionDetalle.digitosResolucion }}</div>
+            <div class="small text-muted">
+              <i class="bi bi-info-circle me-1"></i>Formato X.5 (último dígito incierto)
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-md-4">
+          <div class="border rounded p-3 bg-secondary bg-opacity-10 border-secondary h-100">
+            <div class="small text-muted">
+              <i class="bi bi-calculator me-1"></i>u = res / (2√3)
             </div>
             <div class="fw-bold fs-4">
-              {{ fmt4(resultado.repPct.uncertainty) }} <small class="text-muted">%</small>
+              {{ fmt4(resultado.resolucionDetalle.uncertainty) }}
+              <small class="text-muted">{{ resultado.unit || 'unidad' }}</small>
             </div>
             <div class="small text-muted">
               <i class="bi bi-diagram-3 me-1"></i>
-              Grados de libertad: {{ fmt4(resultado.repPct.dof) }}
+              DOF: <span class="badge bg-info text-dark"><i class="bi bi-infinity"></i> ∞</span>
+              (dof = 0, dof_inf = 1)
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Incertidumbres: Reproducibilidad -->
-      <h6 class="fw-bold mt-4 mb-2"><i class="bi bi-people me-1"></i>Reproducibilidad</h6>
-      <div class="row g-3 mb-3">
-        <div class="col-12 col-md-6">
-          <div class="border rounded p-3 bg-warning bg-opacity-10 border-warning">
-            <div class="small text-muted">
-              <i class="bi bi-rulers me-1"></i>U &nbsp;<sub>Reproducibilidad,abs</sub>
-              <span class="badge bg-secondary ms-1">{{ resultado.unit || 'unidad' }}</span>
-            </div>
-            <div class="fw-bold fs-4">{{ fmt4(resultado.reprodAbs.uncertainty) }} {{ resultado.unit || 'unidad' }}</div>
-            <div class="small text-muted">
-              <i class="bi bi-diagram-3 me-1"></i>
-              Grados de libertad: {{ fmt4(resultado.reprodAbs.dof) }}
-            </div>
-          </div>
-        </div>
-        <div class="col-12 col-md-6">
-          <div class="border rounded p-3 bg-warning bg-opacity-10 border-warning">
-            <div class="small text-muted">
-              <i class="bi bi-percent me-1"></i>U &nbsp;<sub>Reproducibilidad,pct</sub>
-              <span class="badge bg-secondary ms-1">%</span>
-            </div>
-            <div class="fw-bold fs-4">
-              {{ fmt4(resultado.reprodPct.uncertainty) }} <small class="text-muted">%</small>
-            </div>
-            <div class="small text-muted">
-              <i class="bi bi-diagram-3 me-1"></i>
-              Grados de libertad: {{ fmt4(resultado.reprodPct.dof) }}
-            </div>
-          </div>
-        </div>
+      <!-- Aviso de cifras significativas distintas -->
+      <div *ngIf="resultado.resolucionDetalle.hayCifrasDistintas"
+           class="alert alert-warning shadow-sm py-2 px-3 small mb-3">
+        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+        Se detectaron cifras significativas distintas en los valores medidos.
+        Se usó la mayor: <strong>{{ resultado.resolucionDetalle.cifraSignificativaMax }}</strong>
+        ({{ resultado.unit || 'unidad' }}).
       </div>
 
-      <!-- ===================== DATOS POR HOJA (2 por fila) ===================== -->
+      <!-- ===================== DATOS POR HOJA ===================== -->
       <h6 class="fw-bold mt-4 mb-3">
         <i class="bi bi-table me-1"></i>Datos por hoja
         <span class="badge bg-secondary ms-1">{{ resultado.datosPorOperador.length }} hoja(s)</span>
@@ -374,6 +416,7 @@
                     <tr>
                       <th style="width: 50px;" class="text-center">#</th>
                       <th class="text-end">Medida</th>
+                      <th class="text-end">Medida (formateada)</th>
                       <th class="text-end">Ref.</th>
                       <th class="text-end">Error</th>
                       <th class="text-end">%</th>
@@ -383,6 +426,9 @@
                     <tr *ngFor="let _ of d.dut; let i = index">
                       <td class="text-muted text-center">{{ i + 1 }}</td>
                       <td class="text-end">{{ fmt4(d.dut[i]) }}</td>
+                      <td class="text-end fw-semibold text-primary">
+                        {{ d.valoresFormateados[i] ?? '—' }}
+                      </td>
                       <td class="text-end">{{ fmt4(d.ref[i]) }}</td>
                       <td class="text-end fw-semibold text-danger">{{ fmt4(d.absolutos[i]) }}</td>
                       <td class="text-end text-muted">{{ fmt4(d.porcentuales[i]) }}%</td>

@@ -4,13 +4,53 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../../environment/environment';
 
 import { AuthService } from '../../auth/auth.service';
-import {
-  CalDataSheet,
-  CalDataSheetInput,
-  ApiResponse,
-  TipoIncertidumbre,
-  UncertaintyOutput,
-} from './cal.data.sheet.model';
+
+export interface UncertaintyOutput {
+  uncertainty: number;
+  dof: number;
+}
+
+/** Fila tal como la devuelve el backend (`cal_data_sheet` + joins). */
+export interface CalDataSheet {
+  calc_id: number;
+  data_sheet_id: number;
+  u_id: number;
+  u_clave?: string | null;
+  u_name?: string | null;
+  u_type?: string | null;
+  /** Decimal(20,10) normalizado a number o null por el backend. */
+  uncertainty: number | null;
+  calculated_at: string;       // ISO timestamp (MariaDB)
+  calculated_by: string | null;
+  created_at: string;          // ISO timestamp
+}
+
+/** Body para crear / upsert un vínculo. */
+export interface CalDataSheetInput {
+  calc_id: number;
+  data_sheet_id: number;
+  u_id: number;
+  uncertainty?: number | null;
+  calculated_by?: string | null;
+}
+
+/** Respuesta estándar del backend. */
+export interface ApiResponse<T> {
+  ok: boolean;
+  total?: number;
+  data: T;
+  message?: string;
+  code?: string;
+  detalles?: string[];
+}
+
+/** Resultado agrupado por cálculo (para guardar en bloque). */
+export interface ResultadoCalculo {
+  u_id: number;
+  output: UncertaintyOutput;
+  calc_id?: number;
+}
+
 
 export interface CrearCalUncertaintyInput {
   u_id: number;
@@ -275,7 +315,6 @@ export class IncaldbService {
     calcId: number,
     dataSheetId: number,
     uId: number,
-    _tipo?: TipoIncertidumbre,
     _output?: UncertaintyOutput
   ): Promise<CalDataSheet> {
     this.guardando.set(true);
@@ -307,7 +346,6 @@ export class IncaldbService {
     dataSheetId: number,
     resultados: Array<{
       u_id: number;
-      tipo?: TipoIncertidumbre;
       output?: UncertaintyOutput;
     }>
   ): Promise<CalDataSheet[]> {

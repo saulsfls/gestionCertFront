@@ -18,16 +18,26 @@ export class Global {
 }
 //Se crean las rutas exportables de cada uno de los sistemas ivolucrados en en el funcionamiento
 //Estas url se inyetan en los servicios correspondientes
+const baseUrl = 'http://192.168.1.187:3000/api';
+const iaBaseUrl = 'http://192.168.1.206:3000/api';
+
 export const environment = {
   production: false,
-  apiCertificados: 'http://192.168.1.187:3000/api', //Api de los Certificados
-  apiCmc: 'http://192.168.1.187:3000/api/cmc-data', //Api del CMC
-  apiImagen: 'http://192.168.1.206:3000/api/tablas', //Procesamiento de la imagen, aputa a un servidor con mejores carateristicas para extraer datos con IA
-  apiPatron: 'http://192.168.1.200', //Apunta al servidor CRM de la empresa, Aun falta corroborar puerto
-  apiInc: 'http://192.168.1.187:3000/api/inc-data', //Api de incertidumbres
-  apiCatalogo: 'http://192.168.1.187:3000/api/catalogo',//Api del catalogo de titulo
-  apiHojaDatos: 'http://192.168.1.187:3000/api/data-sheet',//Api de la hoja de datos
-  apiIncCal: 'http://192.168.1.187:3000/api/inc-cal',//Api de incertidumbres y calibraciones
-  apiCalDataSheet: 'http://192.168.1.187:3000/api/cal-data-sheet',
+  //Entre parentesis se encuentra el nombre real de la tabla en la base de datos
+  // Rutas de Certificados (certificates)
+    apiCertificados: `${baseUrl}`,
+  // Rutas del amacenamiento del CMC (obsoleto)
+    apiCmc: `${baseUrl}/cmc-data`,
+  //Rutas de informacion, incertidumbres (uncertainties) y catalogo de titulos y unidades (catalog_units_titles)
+    apiInc: `${baseUrl}/inc-data`,
+    apiCatalogo: `${baseUrl}/catalogo`,
+  // Rutas de las hojas de datos (data-sheet), calculo de incertidumbres (cal_uncertainty), tabla puente (cal_data_sheet) entre hoja de datos(data_sheet) y calculo de incertidumbre (cal_uncertainty)
+    apiHojaDatos: `${baseUrl}/data-sheet`,
+    apiIncCal: `${baseUrl}/inc-cal`,
+    apiCalDataSheet: `${baseUrl}/cal-data-sheet`,
+  // Rutas de validacion y almacenamiento del presupuesto (budget)
+    apiPresupuesto: `${baseUrl}/presupuesto`,
+    apiCalIncPresupuesto: `${baseUrl}/cal-inc-presupuesto`,
+  // Rutas del server procesamiento con IA
+    apiImagen: `${iaBaseUrl}/tablas`,
 };
-
