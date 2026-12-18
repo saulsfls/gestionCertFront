@@ -63,6 +63,9 @@ interface DatosOperador {
   columnaReferenciaKey: string;
   dut: number[];
   ref: number[];
+  /** Texto original tal como se capturó/almacenó (conserva ceros) */
+  dutTexto: string[];
+  refTexto: string[];
   absolutos: number[];
   porcentuales: number[];
   valoresFormateados: string[];
@@ -545,9 +548,11 @@ export class Calcrepetreprod implements OnInit {
     t: TablaCmc,
     colMedida: string,
     colRef: string
-  ): { dut: number[]; ref: number[] } {
+  ): { dut: number[]; ref: number[]; dutTexto: string[]; refTexto: string[] } {
     const dut: number[] = [];
     const ref: number[] = [];
+    const dutTexto: string[] = [];
+    const refTexto: string[] = [];
 
     for (const row of t.rows ?? []) {
       const vM = row?.[colMedida];
@@ -561,9 +566,12 @@ export class Calcrepetreprod implements OnInit {
       if (Number.isFinite(nMedida) && Number.isFinite(nRef)) {
         dut.push(nMedida);
         ref.push(nRef);
+        // Guardamos el texto original (trim) para conservar los ceros
+        dutTexto.push(String(vM).trim());
+        refTexto.push(String(vR).trim());
       }
     }
-    return { dut, ref };
+    return { dut, ref, dutTexto, refTexto };
   }
 
   private parseNumero(v: any): number {
@@ -574,24 +582,32 @@ export class Calcrepetreprod implements OnInit {
   }
 
   // ── Cifras significativas y resolución ──
-  private cifraSignificativaDe(valor: number): {
+  private cifraSignificativaDeTexto(texto: string): {
     cifraSignificativa: number;
     decimales: number;
   } {
-    const str = Math.abs(valor).toString();
-    let decimales = 0;
+    const s = String(texto ?? '').trim().replace(',', '.');
+    if (!s) return { cifraSignificativa: 1, decimales: 0 };
 
-    if (str.includes('.')) {
-      decimales = str.split('.')[1].length;
-    } else if (str.includes('e') || str.includes('E')) {
-      const m = str.match(/[eE]([+-]?\d+)/);
-      const exp = m ? parseInt(m[1], 10) : 0;
-      decimales = Math.max(0, -exp);
+    // Notación científica: "1.23e-4" → decimales efectivos = -exp + decimales de la mantisa
+    const mExp = s.match(/^[+-]?(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/);
+    if (mExp) {
+      const decMantisa = mExp[2]?.length ?? 0;
+      const exp = parseInt(mExp[3], 10);
+      const decimales = Math.max(0, decMantisa - exp);
+      return {
+        cifraSignificativa: decimales === 0 ? 1 : Math.pow(10, -decimales),
+        decimales,
+      };
     }
 
-    const cifraSignificativa =
-      decimales === 0 ? 1 : Math.pow(10, -decimales);
-    return { cifraSignificativa, decimales };
+    // Número normal: contar decimales después del punto
+    const idx = s.indexOf('.');
+    const decimales = idx >= 0 ? s.length - idx - 1 : 0;
+    return {
+      cifraSignificativa: decimales === 0 ? 1 : Math.pow(10, -decimales),
+      decimales,
+    };
   }
 
   private contarDigitosResolucion(valor: number, decimales: number): number {
@@ -617,13 +633,16 @@ export class Calcrepetreprod implements OnInit {
   private construirResolucionDetalle(
     datosPorOperador: DatosOperador[]
   ): ResolucionDetalle {
-    // 1) Arreglo temporal con cifras significativas por valor medido
     const cifrasPorValor: CifraPorValor[] = [];
+
     for (const d of datosPorOperador) {
-      for (const v of d.dut) {
+      for (let i = 0; i < d.dut.length; i++) {
+        const v = d.dut[i];
         if (!Number.isFinite(v)) continue;
+        // ← AQUÍ: usar el TEXTO original, no el número
+        const texto = d.dutTexto[i] ?? String(v);
         const { cifraSignificativa, decimales } =
-          this.cifraSignificativaDe(v);
+          this.cifraSignificativaDeTexto(texto);
         const digitosResolucion = this.contarDigitosResolucion(v, decimales);
         cifrasPorValor.push({
           valor: v,
@@ -640,21 +659,18 @@ export class Calcrepetreprod implements OnInit {
       );
     }
 
-    // 2) Cifra significativa más grande del arreglo
     const cifraSignificativaMax = Math.max(
       ...cifrasPorValor.map((c) => c.cifraSignificativa)
     );
 
-    // 3) ¿Hay cifras distintas?
     const cifrasUnicas = new Set(
       cifrasPorValor.map((c) => c.cifraSignificativa)
     );
     const hayCifrasDistintas = cifrasUnicas.size > 1;
 
-    // 4) Dígitos de resolución representativos (primer valor)
     const digitosResolucion = cifrasPorValor[0].digitosResolucion;
 
-    // 5) Formatear todos los valores con la misma cantidad de decimales
+    // Formatear todos los valores con la MISMA cantidad de decimales
     const decimalesMax =
       cifraSignificativaMax >= 1
         ? 0
@@ -663,10 +679,8 @@ export class Calcrepetreprod implements OnInit {
       c.valor.toFixed(decimalesMax)
     );
 
-    // 6) u = res / (2√3) — se delega al servicio, pero lo replicamos para el detalle
     const uncertainty = cifraSignificativaMax / (2 * Math.sqrt(3));
 
-    // 7) Imprimir en consola el arreglo temporal
     console.log(
       '[calcrepetreprod] Arreglo temporal de cifras significativas y resolución:',
       {
@@ -690,6 +704,35 @@ export class Calcrepetreprod implements OnInit {
   }
 
   // ── Cálculo ──
+  private sanitizarDof(
+    dofRaw: number,
+    esResolucion: boolean
+  ): { dof: number; dofInf: boolean } {
+    const MAX_DOF = 99999999999999.999999; // 14 enteros + 6 decimales
+    const DECIMALES = 6;
+
+    // 1) Resolución: siempre infinitos grados de libertad
+    if (esResolucion) {
+      return { dof: 0, dofInf: true };
+    }
+
+    // 2) Infinity / NaN → infinitos grados de libertad
+    if (!Number.isFinite(dofRaw)) {
+      return { dof: 0, dofInf: true };
+    }
+
+    // 3) Cero o negativo → infinitos grados de libertad
+    if (dofRaw <= 0) {
+      return { dof: 0, dofInf: true };
+    }
+
+    // 4) Finito > 0 → conservar con 6 decimales, clampeado al máximo
+    let dof = Math.min(dofRaw, MAX_DOF);
+    dof = Math.round(dof * 10 ** DECIMALES) / 10 ** DECIMALES;
+
+    return { dof, dofInf: false };
+  }
+
   async calcular(): Promise<void> {
     const seleccionadas = this.tablas
       .map((t, i) => ({ t, sel: this.selecciones[i] }))
@@ -728,7 +771,7 @@ export class Calcrepetreprod implements OnInit {
         return;
       }
 
-      const { dut, ref } = this.extraerPares(
+      const { dut, ref, dutTexto, refTexto } = this.extraerPares(
         t,
         sel.columnaMedidaKey,
         sel.columnaReferenciaKey
@@ -775,6 +818,8 @@ export class Calcrepetreprod implements OnInit {
         columnaReferenciaKey: sel.columnaReferenciaKey,
         dut: dut.slice(),
         ref: ref.slice(),
+        dutTexto: dutTexto.slice(),
+        refTexto: refTexto.slice(),
         absolutos: abs.slice(),
         porcentuales: pct.slice(),
         valoresFormateados: [],
@@ -908,14 +953,21 @@ export class Calcrepetreprod implements OnInit {
       };
 
       // ── 4) Construir los 5 cálculos seleccionables ──
+      // ← NUEVO: sanitizar el dof de cada cálculo antes de guardarlo
+      const repAbsDof    = this.sanitizarDof(repAbs.dof,    false);
+      const repPctDof    = this.sanitizarDof(repPct.dof,    false);
+      const reprodAbsDof = this.sanitizarDof(reprodAbs.dof, false);
+      const reprodPctDof = this.sanitizarDof(reprodPct.dof, false);
+      const resolDof     = this.sanitizarDof(resolucion.dof, true); // siempre 0, ∞
+
       this.calculosSeleccionables = [
         {
           key: 'repAbs',
           label: 'Repetibilidad absoluta',
           unit: unit,
           uncertainty: repAbs.uncertainty,
-          dof: repAbs.dof,
-          dofInf: false,
+          dof: repAbsDof.dof,
+          dofInf: repAbsDof.dofInf,
           seleccionado: true,
         },
         {
@@ -923,8 +975,8 @@ export class Calcrepetreprod implements OnInit {
           label: 'Repetibilidad porcentual',
           unit: '%',
           uncertainty: repPct.uncertainty,
-          dof: repPct.dof,
-          dofInf: false,
+          dof: repPctDof.dof,
+          dofInf: repPctDof.dofInf,
           seleccionado: true,
         },
         {
@@ -932,8 +984,8 @@ export class Calcrepetreprod implements OnInit {
           label: 'Reproducibilidad absoluta',
           unit: unit,
           uncertainty: reprodAbs.uncertainty,
-          dof: reprodAbs.dof,
-          dofInf: false,
+          dof: reprodAbsDof.dof,
+          dofInf: reprodAbsDof.dofInf,
           seleccionado: true,
         },
         {
@@ -941,8 +993,8 @@ export class Calcrepetreprod implements OnInit {
           label: 'Reproducibilidad porcentual',
           unit: '%',
           uncertainty: reprodPct.uncertainty,
-          dof: reprodPct.dof,
-          dofInf: false,
+          dof: reprodPctDof.dof,
+          dofInf: reprodPctDof.dofInf,
           seleccionado: true,
         },
         {
@@ -950,8 +1002,8 @@ export class Calcrepetreprod implements OnInit {
           label: 'Resolución (Tipo B rectangular)',
           unit: unit,
           uncertainty: resolucion.uncertainty,
-          dof: resolucion.dof, // 0
-          dofInf: true,
+          dof: resolDof.dof,
+          dofInf: resolDof.dofInf,
           seleccionado: true,
         },
       ];

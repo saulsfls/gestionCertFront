@@ -1,24 +1,32 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Inject, Injectable, PLATFORM_ID, isDevMode } from '@angular/core';
+import { Inject, Injectable, PLATFORM_ID } from '@angular/core';
 
 @Injectable({ providedIn: 'root' })
 export class Global {
+  // Bandera: true = LAN (192.168.1.201), false = externa/producción
+  private useLanUrl = false;
+
+  private readonly lanUrl = 'http://192.168.1.201:81/calibraciones/api/'; //Url Local = true
+  private readonly prodUrl = 'http://26.187.160.72:81/calibraciones/api/'; //Url Externa = false
+
   constructor(@Inject(PLATFORM_ID) private platformId: Object) {}
 
+  setUseLanUrl(value: boolean): void {
+    this.useLanUrl = value;
+  }
+
   get URLCalibraciones(): string {
-    // Si se ejecuta en el servidor (SSR)
     if (!isPlatformBrowser(this.platformId)) {
-      return 'http://26.187.160.72:81/calibraciones/api/';
+      return this.prodUrl;
     }
-    // Comportamiento normal en producción
-    return window.location.host.includes('192.168.1')
-      ? 'http://192.168.1.201:81/calibraciones/api/'
-      : 'http://26.187.160.72:81/calibraciones/api/';
+
+
+    return this.useLanUrl ? this.lanUrl : this.prodUrl;
   }
 }
 //Se crean las rutas exportables de cada uno de los sistemas ivolucrados en en el funcionamiento
 //Estas url se inyetan en los servicios correspondientes
-const baseUrl = 'http://192.168.1.187:3000/api';
+const baseUrl = 'http://192.168.1.220:3000/api';
 const iaBaseUrl = 'http://192.168.1.206:3000/api';
 
 export const environment = {
@@ -37,7 +45,8 @@ export const environment = {
     apiCalDataSheet: `${baseUrl}/cal-data-sheet`,
   // Rutas de validacion y almacenamiento del presupuesto (budget)
     apiPresupuesto: `${baseUrl}/presupuesto`,
-    apiCalIncPresupuesto: `${baseUrl}/cal-inc-presupuesto`,
+    apiCalIncPresupuesto: `${baseUrl}/cal-inc-p0resupuesto`,
+
   // Rutas del server procesamiento con IA
     apiImagen: `${iaBaseUrl}/tablas`,
 };

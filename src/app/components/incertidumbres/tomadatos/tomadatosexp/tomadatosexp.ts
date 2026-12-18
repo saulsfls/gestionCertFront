@@ -275,7 +275,7 @@ private aplicarRefValuePorDefecto(): void {
       };
 
       const nueva: DataTable = {
-        clave_u: ['U5', 'U6'],
+        clave_u: ['U5', 'U6', 'U8'],
         unit: '',
         ref_value: 0,
         ref_value_mode: 'existing',
@@ -643,19 +643,31 @@ private aplicarRefValuePorDefecto(): void {
       return;
     }
 
-    const convertir = (v: string): any => {
-      if (col.type === 'number') return this.extraerNumeroDeTexto(v);
-      return v;
-    };
+    // ── NUEVO: normalizar ancho de números ──
+    let datosProcesados = datos;
+    let huboNoNormalizables = false;
+
+    if (col.type === 'number') {
+      const { normalizados, huboNoNormalizables: flag } =
+        this.normalizarAnchoNumerico(datos);
+      datosProcesados = normalizados;
+      huboNoNormalizables = flag;
+    }
+
+    // Se guarda como texto normalizado para conservar los ceros significativos.
+    // (Si el backend exige number puro, convertir aquí con extraerNumeroDeTexto.)
+    const convertir = (v: string): any => v;
 
     // Crear automáticamente las filas necesarias
-    while (table.rows.length < datos.length) {
+    while (table.rows.length < datosProcesados.length) {
       table.rows.push(this.crearFilaVacia(table.columns));
     }
 
     // Llenar la columna en cada fila
     table.rows.forEach((row, idx) => {
-      if (idx < datos.length) row[col.key] = convertir(datos[idx]);
+      if (idx < datosProcesados.length) {
+        row[col.key] = convertir(datosProcesados[idx]);
+      }
     });
 
     if (tieneEncabezado && encabezado && encabezado !== col.label) {
@@ -664,12 +676,19 @@ private aplicarRefValuePorDefecto(): void {
 
     this.cdr.detectChanges();
 
-    this.alert.success(
-      `Se cargaron ${datos.length} dato(s) en la columna "${col.label}".` +
-        (tieneEncabezado ? ` Encabezado: "${encabezado}".` : '') +
-        ` Filas totales: ${table.rows.length}.`,
-      'Datos cargados'
-    );
+    const msg =
+      `Se cargaron ${datosProcesados.length} dato(s) en la columna "${col.label}".` +
+      (tieneEncabezado ? ` Encabezado: "${encabezado}".` : '') +
+      ` Filas totales: ${table.rows.length}.` +
+      (huboNoNormalizables
+        ? ' ⚠️ Algunos valores no se pudieron normalizar sin perder dígitos enteros.'
+        : '');
+
+    if (huboNoNormalizables) {
+      this.alert.warning(msg, 'Datos cargados con advertencias');
+    } else {
+      this.alert.success(msg, 'Datos cargados');
+    }
   }
 
   private extraerNumeroDeTexto(valor: any): number | null {
@@ -793,7 +812,7 @@ private aplicarRefValuePorDefecto(): void {
   private buildDataSheet(): Record<string, any> {
     return {
       'Data Table': this.tablas.map((t) => ({
-        clave_u: ['U5','U6'],
+        clave_u: ['U5','U6', 'U8'],
         unit: (t.unit || '').trim(),
         ref_value: Number(t.ref_value) || 0,
         comments: (t.comments || '').trim(),
@@ -810,6 +829,74 @@ private aplicarRefValuePorDefecto(): void {
         }),
       })),
     };
+  }
+
+  private normalizarAnchoNumerico(
+    valores: string[]
+  ): { normalizados: string[]; huboNoNormalizables: boolean } {
+    const limpios = valores.map((v) => String(v ?? '').trim());
+
+    // 1) Ancho objetivo = máximo de caracteres (el valor marcado con *)
+    let anchoObjetivo = 0;
+    for (const v of limpios) {
+      if (v === '') continue;
+      if (v.length > anchoObjetivo) anchoObjetivo = v.length;
+    }
+
+    if (anchoObjetivo === 0) {
+      return { normalizados: limpios, huboNoNormalizables: false };
+    }
+
+    let huboNoNormalizables = false;
+
+    const normalizados = limpios.map((original) => {
+      if (original === '') return original;
+
+      const signo = original.startsWith('-') ? '-' : '';
+      const sinSigno = signo ? original.slice(1) : original;
+
+      const tienePunto = sinSigno.includes('.');
+      const [parteEnteraRaw, parteDecimalRaw = ''] = sinSigno.split('.');
+      const parteEntera = parteEnteraRaw || '0';
+      let parteDecimal = parteDecimalRaw;
+
+      const anchoSinSigno = anchoObjetivo - signo.length;
+      const actualSinSigno =
+        parteEntera.length + (tienePunto ? 1 + parteDecimal.length : 0);
+
+      // ── Caso 1: más corto → rellenar con ceros a la derecha ──
+      if (actualSinSigno < anchoSinSigno) {
+        const faltan = anchoSinSigno - actualSinSigno;
+        if (tienePunto) {
+          parteDecimal = parteDecimal + '0'.repeat(faltan);
+        } else {
+          // faltan incluye el punto, así que restamos 1 para los ceros
+          const ceros = Math.max(0, faltan - 1);
+          parteDecimal = '0'.repeat(ceros);
+        }
+        return signo + parteEntera + '.' + parteDecimal;
+      }
+
+      // ── Caso 2: más largo → recortar dígitos de la parte decimal ──
+      if (actualSinSigno > anchoSinSigno) {
+        const exceso = actualSinSigno - anchoSinSigno;
+        if (parteDecimal.length >= exceso) {
+          parteDecimal = parteDecimal.slice(0, parteDecimal.length - exceso);
+          return parteDecimal.length === 0
+            ? signo + parteEntera
+            : signo + parteEntera + '.' + parteDecimal;
+        }
+        // No alcanza la parte decimal → no se puede normalizar sin perder
+        // dígitos enteros. Se deja el original y se advierte.
+        huboNoNormalizables = true;
+        return original;
+      }
+
+      // ── Caso 3: mismo ancho → dejar tal cual ──
+      return original;
+    });
+
+    return { normalizados, huboNoNormalizables };
   }
 
   // ── Guardar ──
