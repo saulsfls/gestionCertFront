@@ -118,7 +118,7 @@ interface EquipoOpcion {
 }
 
 interface CalculoSeleccionable {
-  key: 'repAbs' | 'repPct' | 'reprodAbs' | 'reprodPct' | 'resolucion';
+  key: 'repAbs' | 'repPct' | 'reprodAbs' | 'reprodPct' | 'resolucionAbs' | 'resolucionPct';
   label: string;
   unit: string;
   uncertainty: number;
@@ -906,10 +906,38 @@ export class Calcrepetreprod implements OnInit {
         'reproducibilidad'
       );
 
-      // ── 3) Resolución vía servicio (misma estructura que los demás) ──
-      const resolucion = this.incCal.calcularResolucion({
-        minSignifDigit: resolucionDetalle.cifraSignificativaMax,
+      // ── 3) Resolución vía servicio (siempre mínimo absoluto; bandera = esPorcentaje) ──
+      const medidasValidas = datosPorOperador
+        .flatMap((d) => d.dut)
+        .filter(Number.isFinite);
+
+      if (medidasValidas.length === 0) {
+        throw new Error(
+          'No hay datos medidos válidos para calcular la resolución.'
+        );
+      }
+
+      const valoresAbsolutos = medidasValidas.map((v) => Math.abs(v));
+      const valMin = Math.min(...valoresAbsolutos);
+
+      console.log('[calcrepetreprod] Resolución - mínimo absoluto:', {
+        valMin,
+        esPorcentaje: true,
+        valoresAbsolutos,
       });
+
+      const resolucionInput = {
+        minSignifDigit: resolucionDetalle.cifraSignificativaMax,
+      };
+
+      // En unidad: esPorcentaje = false
+      const resolucion = this.incCal.calcularResolucion(resolucionInput, 0, false);
+      // En porcentaje: esPorcentaje = true, valRef = valMin
+      const resolucionPct = this.incCal.calcularResolucion(
+        resolucionInput,
+        valMin,
+        true
+      );
 
       // Aplicar valores formateados por operador
       let cursor = 0;
@@ -952,13 +980,13 @@ export class Calcrepetreprod implements OnInit {
           : undefined,
       };
 
-      // ── 4) Construir los 5 cálculos seleccionables ──
-      // ← NUEVO: sanitizar el dof de cada cálculo antes de guardarlo
-      const repAbsDof    = this.sanitizarDof(repAbs.dof,    false);
-      const repPctDof    = this.sanitizarDof(repPct.dof,    false);
+      // ── 4) Construir los cálculos seleccionables ──
+      const repAbsDof = this.sanitizarDof(repAbs.dof, false);
+      const repPctDof = this.sanitizarDof(repPct.dof, false);
       const reprodAbsDof = this.sanitizarDof(reprodAbs.dof, false);
       const reprodPctDof = this.sanitizarDof(reprodPct.dof, false);
-      const resolDof     = this.sanitizarDof(resolucion.dof, true); // siempre 0, ∞
+      const resolDof = this.sanitizarDof(resolucion.dof, true);
+      const resolPctDof = this.sanitizarDof(resolucionPct.dof, true);
 
       this.calculosSeleccionables = [
         {
@@ -998,12 +1026,21 @@ export class Calcrepetreprod implements OnInit {
           seleccionado: true,
         },
         {
-          key: 'resolucion',
-          label: 'Resolución (Tipo B rectangular)',
+          key: 'resolucionAbs',
+          label: 'Resolución Absoluta (Tipo B rectangular)',
           unit: unit,
           uncertainty: resolucion.uncertainty,
           dof: resolDof.dof,
           dofInf: resolDof.dofInf,
+          seleccionado: true,
+        },
+        {
+          key: 'resolucionPct',
+          label: 'Resolución porcentual (Tipo B rectangular)',
+          unit: '%',
+          uncertainty: resolucionPct.uncertainty,
+          dof: resolPctDof.dof,
+          dofInf: resolPctDof.dofInf,
           seleccionado: true,
         },
       ];
@@ -1013,7 +1050,7 @@ export class Calcrepetreprod implements OnInit {
       this.guardadoExitoso = false;
 
       this.alert.success(
-        `Cálculo completado: ${erroresAbsolutos.length} tablas (5 incertidumbres).`,
+        `Cálculo completado: ${erroresAbsolutos.length} tablas (${this.calculosSeleccionables.length} incertidumbres).`,
         'Listo'
       );
     } catch (e: any) {
@@ -1059,7 +1096,7 @@ export class Calcrepetreprod implements OnInit {
           clavesNecesarias.add(this.CLAVE_REPETIBILIDAD);
         } else if (c.key === 'reprodAbs' || c.key === 'reprodPct') {
           clavesNecesarias.add(this.CLAVE_REPRODUCIBILIDAD);
-        } else if (c.key === 'resolucion') {
+        } else if (c.key === 'resolucionAbs' || c.key === 'resolucionPct') {
           clavesNecesarias.add(this.CLAVE_RESOLUCION);
         }
       }
@@ -1094,8 +1131,10 @@ export class Calcrepetreprod implements OnInit {
             u_id = catalogoMap[this.CLAVE_REPETIBILIDAD].id;
           } else if (c.key === 'reprodAbs' || c.key === 'reprodPct') {
             u_id = catalogoMap[this.CLAVE_REPRODUCIBILIDAD].id;
-          } else {
+          } else if (c.key === 'resolucionAbs' || c.key === 'resolucionPct') {
             u_id = catalogoMap[this.CLAVE_RESOLUCION].id;
+          } else {
+            throw new Error(`Clave de cálculo no soportada: ${c.key}`);
           }
 
           creados.push(

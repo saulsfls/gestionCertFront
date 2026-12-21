@@ -4,7 +4,7 @@ import { Inject, Injectable, PLATFORM_ID } from '@angular/core';
 @Injectable({ providedIn: 'root' })
 export class Global {
   // Bandera: true = LAN (192.168.1.201), false = externa/producción
-  private useLanUrl = false;
+  private useLanUrl = true;
 
   private readonly lanUrl = 'http://192.168.1.201:81/calibraciones/api/'; //Url Local = true
   private readonly prodUrl = 'http://26.187.160.72:81/calibraciones/api/'; //Url Externa = false
@@ -26,7 +26,7 @@ export class Global {
 }
 //Se crean las rutas exportables de cada uno de los sistemas ivolucrados en en el funcionamiento
 //Estas url se inyetan en los servicios correspondientes
-const baseUrl = 'http://192.168.1.220:3000/api';
+const baseUrl = 'http://192.168.1.187:3000/api';
 const iaBaseUrl = 'http://192.168.1.206:3000/api';
 
 export const environment = {

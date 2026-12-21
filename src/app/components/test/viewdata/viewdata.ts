@@ -6,11 +6,6 @@ import {
 } from '../../../../app/services/database/external/equipment.service';
 import { PtService } from '../../../services/database/external/pt.service';
 
-interface IconItem {
-  label: string;
-  category: string;
-  html: string;
-}
 
 @Component({
   imports: [CommonModule],
@@ -26,6 +21,7 @@ export class Viewdata implements OnInit {
 
   // Signal para exponer el catálogo al template (opcional, para depurar)
   readonly patrones = signal<PatronCatalogoItem[]>([]);
+  readonly procedimientos = signal<any>([]);
   readonly cargando = signal<boolean>(false);
   readonly error = signal<string | null>(null);
 
@@ -38,6 +34,7 @@ export class Viewdata implements OnInit {
     this.pt.obtenerPt().subscribe({
       next: (res)=>{
         console.log(res);
+        this.procedimientos.set(res);
       },
       error:(error) => {
         console.log('No se puedieron cargar los procedimientos Tecnicos ',error);

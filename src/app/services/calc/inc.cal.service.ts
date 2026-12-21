@@ -11,6 +11,7 @@ import {
   ResolucionInput
 } from '../../models/inc.cal.models';
 
+
 const DOF_INF = 1e100;
 
 @Injectable({ providedIn: 'root' })
@@ -301,14 +302,32 @@ export class IncCalService {
   }
 
   // 7. RESOLUCIÓN — JCGM 100:2008 Annex F.2.2.1
-  calcularResolucion(input: ResolucionInput): UncertaintyOutput {
+  calcularResolucion(
+    input: ResolucionInput,
+    valRef: number,
+    esPorcentaje: boolean = false
+  ): UncertaintyOutput {
     const { minSignifDigit } = input;
+    let uncertainty: number;
 
     if (!Number.isFinite(minSignifDigit) || minSignifDigit <= 0) {
       throw new Error('minSignifDigit debe ser un número finito y positivo');
     }
 
-    const uncertainty = minSignifDigit / Math.sqrt(12);
+    if (!esPorcentaje) {
+      // Calcular resolución en unidad
+      uncertainty = minSignifDigit / Math.sqrt(12);
+    } else {
+      // Calcular resolución en % usando el valor mínimo absoluto de referencia
+      const refAbs = Math.abs(valRef);
+      if (!Number.isFinite(refAbs) || refAbs === 0) {
+        throw new Error(
+          'valRef debe ser un número finito y distinto de cero para calcular resolución en %'
+        );
+      }
+      uncertainty = (minSignifDigit * 100) / refAbs / Math.sqrt(12);
+    }
+
     return { uncertainty, dof: DOF_INF };
   }
 }
