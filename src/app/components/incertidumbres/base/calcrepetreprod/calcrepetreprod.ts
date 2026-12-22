@@ -117,6 +117,14 @@ interface EquipoOpcion {
   nombre: string;
 }
 
+interface CatalogoIncertidumbre {
+  id?: number;
+  clave: string;
+  name: string;
+  type?: string;
+  distribution?: string;
+}
+
 interface CalculoSeleccionable {
   key: 'repAbs' | 'repPct' | 'reprodAbs' | 'reprodPct' | 'resolucionAbs' | 'resolucionPct';
   label: string;
@@ -142,6 +150,8 @@ export class Calcrepetreprod implements OnInit {
   private readonly incaldb = inject(IncaldbService);
   private readonly incertidumbreService = inject(IncertidumbreService);
   private readonly cdr = inject(ChangeDetectorRef);
+
+
 
   // ── Filtros ──
   equipmentIds: EquipoOpcion[] = [];
@@ -181,6 +191,31 @@ export class Calcrepetreprod implements OnInit {
 
   private hojaGuardadaId: number | null = null;
   private _todasLasTablas: TablaCmc[] = [];
+
+  private readonly catalogoFallback: Record<string, CatalogoIncertidumbre> = {
+    [this.CLAVE_REPETIBILIDAD]: {
+      clave: this.CLAVE_REPETIBILIDAD,
+      name: 'Repetibilidad Intralaboratorio',
+      type: 'TIPO A',
+      distribution: 'NORMAL',
+    },
+    [this.CLAVE_REPRODUCIBILIDAD]: {
+      clave: this.CLAVE_REPRODUCIBILIDAD,
+      name: 'Reproducibilidad Intralaboratorio',
+      type: 'TIPO A',
+      distribution: 'NORMAL',
+    },
+    [this.CLAVE_RESOLUCION]: {
+      clave: this.CLAVE_RESOLUCION,
+      name: 'Resolución del Patrón de Referencia',
+      type: 'TIPO B',
+      distribution: 'RECTANGULAR',
+    },
+  };
+
+  private catalogoIncertidumbres: Record<string, CatalogoIncertidumbre> = {
+    ...this.catalogoFallback,
+  };
 
   ngOnInit(): void {
     this.cargarEquipos();
@@ -223,6 +258,32 @@ export class Calcrepetreprod implements OnInit {
         this.alert.error('No se pudieron cargar los equipos.', 'Error');
       },
     });
+  }
+
+  private async cargarCatalogoIncertidumbres(): Promise<void> {
+    const claves = [
+      this.CLAVE_REPETIBILIDAD,
+      this.CLAVE_REPRODUCIBILIDAD,
+      this.CLAVE_RESOLUCION,
+    ];
+
+    await Promise.all(
+      claves.map(async (clave) => {
+        try {
+          const res = await this.obtenerIncertidumbrePorClave(clave);
+          // Si tu obtenerPorClave solo devuelve { id }, ajusta el helper para
+          // aceptar el objeto completo de res.data (clave, name, distribution).
+          if (res?.id) {
+            this.catalogoIncertidumbres[clave] = {
+              ...(this.catalogoIncertidumbres[clave] ?? this.catalogoFallback[clave]),
+              id: res.id,
+            };
+          }
+        } catch {
+          // Mantiene el fallback local si no hay respuesta
+        }
+      })
+    );
   }
 
   onEquipmentChange(): void {
@@ -618,17 +679,6 @@ export class Calcrepetreprod implements OnInit {
     return decimales > 0 ? total - 0.5 : total + 0.5;
   }
 
-  private formatearValoresConResolucion(
-    valores: number[],
-    resolucion: number
-  ): string[] {
-    const decimales =
-      resolucion >= 1 ? 0 : Math.round(-Math.log10(resolucion));
-    return valores.map((v) => {
-      if (!Number.isFinite(v)) return '';
-      return v.toFixed(decimales);
-    });
-  }
 
   private construirResolucionDetalle(
     datosPorOperador: DatosOperador[]
@@ -739,6 +789,9 @@ export class Calcrepetreprod implements OnInit {
       .filter(({ sel }) => sel?.seleccionada);
 
     if (seleccionadas.length < 2) {
+      console.warn('[calcrepetreprod] Decisión: cálculo cancelado — menos de 2 tablas seleccionadas.', {
+        seleccionadas: seleccionadas.length,
+      });
       this.alert.warning(
         'Selecciona al menos 2 tablas para calcular repetibilidad y reproducibilidad.',
         'Mala configuración del cálculo'
@@ -749,6 +802,10 @@ export class Calcrepetreprod implements OnInit {
     const [valStr, unit] = (this.selectedRefKey || '').split('|');
     const refValue = Number(valStr);
     if (!this.selectedRefKey || !Number.isFinite(refValue) || refValue === 0) {
+      console.warn('[calcrepetreprod] Decisión: cálculo cancelado — referencia inválida o cero.', {
+        selectedRefKey: this.selectedRefKey,
+        refValue,
+      });
       this.alert.error(
         'La referencia seleccionada no es válida o es cero.',
         'Mala configuración del cálculo'
@@ -764,6 +821,11 @@ export class Calcrepetreprod implements OnInit {
 
     for (const { t, sel } of seleccionadas) {
       if (!sel?.columnaMedidaKey || !sel?.columnaReferenciaKey) {
+        console.warn('[calcrepetreprod] Decisión: cálculo cancelado — faltan columnas en hoja.', {
+          hojaId: t.hojaId,
+          columnaMedidaKey: sel?.columnaMedidaKey,
+          columnaReferenciaKey: sel?.columnaReferenciaKey,
+        });
         this.alert.error(
           `La hoja #${t.hojaId} necesita columna de medida y de referencia.`,
           'Mala configuración del cálculo'
@@ -778,6 +840,10 @@ export class Calcrepetreprod implements OnInit {
       );
 
       if (dut.length < 2) {
+        console.warn('[calcrepetreprod] Decisión: cálculo cancelado — menos de 2 pares válidos.', {
+          hojaId: t.hojaId,
+          paresValidos: dut.length,
+        });
         this.alert.error(
           `La hoja #${t.hojaId} tiene menos de 2 pares válidos (medida, referencia) en las columnas seleccionadas.`,
           'Mala configuración del cálculo'
@@ -794,6 +860,10 @@ export class Calcrepetreprod implements OnInit {
       const pctValidos = pct.filter(Number.isFinite);
 
       if (absValidos.length < 2) {
+        console.warn('[calcrepetreprod] Decisión: cálculo cancelado — errores absolutos insuficientes.', {
+          hojaId: t.hojaId,
+          absValidos: absValidos.length,
+        });
         this.alert.error(
           `La hoja #${t.hojaId} no tiene suficientes errores válidos para repetibilidad.`,
           'Mala configuración del cálculo'
@@ -827,6 +897,9 @@ export class Calcrepetreprod implements OnInit {
     }
 
     if (erroresAbsolutos.length < 2) {
+      console.warn('[calcrepetreprod] Decisión: cálculo cancelado — menos de 2 columnas válidas.', {
+        columnasValidas: erroresAbsolutos.length,
+      });
       this.alert.error(
         'Se requieren al menos 2 columnas válidas con datos numéricos.',
         'Mala configuración del cálculo'
@@ -836,6 +909,9 @@ export class Calcrepetreprod implements OnInit {
 
     if (this.hayLongitudesDistintas) {
       const rango = this.rangoLongitudes;
+      console.log('[calcrepetreprod] Decisión: longitudes distintas detectadas, solicitando confirmación.', {
+        rango,
+      });
       const confirmado = await this.alert.confirm(
         `Las tablas seleccionadas tienen diferente cantidad de filas (n entre ${rango?.min} y ${rango?.max}). ` +
           `Esto puede afectar el cálculo de la repetibilidad y reproducibilidad. ¿Deseas continuar?`,
@@ -846,6 +922,9 @@ export class Calcrepetreprod implements OnInit {
           type: 'warning',
         }
       );
+      console.log('[calcrepetreprod] Decisión: respuesta a longitudes distintas.', {
+        confirmado,
+      });
       if (!confirmado) return;
     }
 
@@ -863,6 +942,10 @@ export class Calcrepetreprod implements OnInit {
             resolucionDetalle.cifrasPorValor.map((c) => c.cifraSignificativa)
           )
         ).sort((a, b) => a - b);
+        console.log('[calcrepetreprod] Decisión: cifras significativas distintas en detalle.', {
+          distintas,
+          cifraSignificativaMax: resolucionDetalle.cifraSignificativaMax,
+        });
         this.alert.warning(
           `Se detectaron diferentes cifras significativas en los valores medidos ` +
             `(${distintas.join(', ')}). Se usará la cifra significativa más grande: ` +
@@ -906,7 +989,7 @@ export class Calcrepetreprod implements OnInit {
         'reproducibilidad'
       );
 
-      // ── 3) Resolución vía servicio (siempre mínimo absoluto; bandera = esPorcentaje) ──
+      // ── 3) Resolución vía servicio (absolutos + regla por cifras significativas) ──
       const medidasValidas = datosPorOperador
         .flatMap((d) => d.dut)
         .filter(Number.isFinite);
@@ -918,26 +1001,76 @@ export class Calcrepetreprod implements OnInit {
       }
 
       const valoresAbsolutos = medidasValidas.map((v) => Math.abs(v));
-      const valMin = Math.min(...valoresAbsolutos);
+      const cifrasUnicas = Array.from(
+        new Set(
+          (resolucionDetalle.cifrasPorValor || [])
+            .map((c) => c.cifraSignificativa)
+            .filter(Number.isFinite)
+        )
+      ).sort((a, b) => a - b);
 
-      console.log('[calcrepetreprod] Resolución - mínimo absoluto:', {
-        valMin,
-        esPorcentaje: true,
-        valoresAbsolutos,
-      });
+      const hayVariasCifras = cifrasUnicas.length >= 2;
+      const cifraSeleccionada = hayVariasCifras
+        ? cifrasUnicas[cifrasUnicas.length - 1]
+        : (cifrasUnicas[0] ?? resolucionDetalle.cifraSignificativaMax);
+
+      const valMin = Math.min(...valoresAbsolutos);
+      const valPromedio =
+        valoresAbsolutos.reduce((acc, v) => acc + v, 0) / valoresAbsolutos.length;
+      const valorReferenciaResolucion = hayVariasCifras ? valMin : valPromedio;
+
+      if (hayVariasCifras) {
+        console.log(
+          '[calcrepetreprod] Decisión resolución: 2 o más cifras significativas distintas -> se envía MÍNIMO absoluto y cifra MÁXIMA.',
+          {
+            cifrasUnicas,
+            cifraSeleccionada,
+            valorReferenciaResolucion,
+            valMin,
+            valPromedio,
+            valoresAbsolutos,
+          }
+        );
+      } else {
+        console.log(
+          '[calcrepetreprod] Decisión resolución: todas las cifras significativas son iguales (o hay 1 sola) -> se envía PROMEDIO absoluto y cifra única.',
+          {
+            cifrasUnicas,
+            cifraSeleccionada,
+            valorReferenciaResolucion,
+            valMin,
+            valPromedio,
+            valoresAbsolutos,
+          }
+        );
+      }
 
       const resolucionInput = {
-        minSignifDigit: resolucionDetalle.cifraSignificativaMax,
+        minSignifDigit: cifraSeleccionada,
       };
 
       // En unidad: esPorcentaje = false
-      const resolucion = this.incCal.calcularResolucion(resolucionInput, 0, false);
-      // En porcentaje: esPorcentaje = true, valRef = valMin
+      const resolucion = this.incCal.calcularResolucion(
+        resolucionInput,
+        0,
+        false
+      );
+      // En porcentaje: esPorcentaje = true, valRef = mínimo o promedio absoluto según cifras
       const resolucionPct = this.incCal.calcularResolucion(
         resolucionInput,
-        valMin,
+        valorReferenciaResolucion,
         true
       );
+
+      console.log('[calcrepetreprod] Parámetros enviados a calcularResolucion:', {
+        absoluta: { input: resolucionInput, valRef: 0, esPorcentaje: false, resultado: resolucion },
+        porcentual: {
+          input: resolucionInput,
+          valRef: valorReferenciaResolucion,
+          esPorcentaje: true,
+          resultado: resolucionPct,
+        },
+      });
 
       // Aplicar valores formateados por operador
       let cursor = 0;
@@ -953,6 +1086,13 @@ export class Calcrepetreprod implements OnInit {
       const nMin = Math.min(...ns);
       const nMax = Math.max(...ns);
       const longitudesDistintas = nMin !== nMax;
+
+      console.log('[calcrepetreprod] Decisión longitudes en resultado:', {
+        nPorColumna: ns,
+        nMin,
+        nMax,
+        longitudesDistintas,
+      });
 
       this.resultado = {
         unit,
@@ -991,8 +1131,11 @@ export class Calcrepetreprod implements OnInit {
       this.calculosSeleccionables = [
         {
           key: 'repAbs',
-          label: 'Repetibilidad absoluta',
-          unit: unit,
+          label: this.construirLabelIncertidumbre(
+            this.CLAVE_REPETIBILIDAD,
+            'absoluta'
+          ),
+          unit,
           uncertainty: repAbs.uncertainty,
           dof: repAbsDof.dof,
           dofInf: repAbsDof.dofInf,
@@ -1000,7 +1143,10 @@ export class Calcrepetreprod implements OnInit {
         },
         {
           key: 'repPct',
-          label: 'Repetibilidad porcentual',
+          label: this.construirLabelIncertidumbre(
+            this.CLAVE_REPETIBILIDAD,
+            'porcentual'
+          ),
           unit: '%',
           uncertainty: repPct.uncertainty,
           dof: repPctDof.dof,
@@ -1009,8 +1155,11 @@ export class Calcrepetreprod implements OnInit {
         },
         {
           key: 'reprodAbs',
-          label: 'Reproducibilidad absoluta',
-          unit: unit,
+          label: this.construirLabelIncertidumbre(
+            this.CLAVE_REPRODUCIBILIDAD,
+            'absoluta'
+          ),
+          unit,
           uncertainty: reprodAbs.uncertainty,
           dof: reprodAbsDof.dof,
           dofInf: reprodAbsDof.dofInf,
@@ -1018,7 +1167,10 @@ export class Calcrepetreprod implements OnInit {
         },
         {
           key: 'reprodPct',
-          label: 'Reproducibilidad porcentual',
+          label: this.construirLabelIncertidumbre(
+            this.CLAVE_REPRODUCIBILIDAD,
+            'porcentual'
+          ),
           unit: '%',
           uncertainty: reprodPct.uncertainty,
           dof: reprodPctDof.dof,
@@ -1027,8 +1179,12 @@ export class Calcrepetreprod implements OnInit {
         },
         {
           key: 'resolucionAbs',
-          label: 'Resolución Absoluta (Tipo B rectangular)',
-          unit: unit,
+          label: this.construirLabelIncertidumbre(
+            this.CLAVE_RESOLUCION,
+            'absoluta',
+            true
+          ),
+          unit,
           uncertainty: resolucion.uncertainty,
           dof: resolDof.dof,
           dofInf: resolDof.dofInf,
@@ -1036,7 +1192,11 @@ export class Calcrepetreprod implements OnInit {
         },
         {
           key: 'resolucionPct',
-          label: 'Resolución porcentual (Tipo B rectangular)',
+          label: this.construirLabelIncertidumbre(
+            this.CLAVE_RESOLUCION,
+            'porcentual',
+            true
+          ),
           unit: '%',
           uncertainty: resolucionPct.uncertainty,
           dof: resolPctDof.dof,
@@ -1054,6 +1214,7 @@ export class Calcrepetreprod implements OnInit {
         'Listo'
       );
     } catch (e: any) {
+      console.error('[calcrepetreprod] Decisión: error durante el cálculo.', e);
       this.alert.error(
         `Mala configuración del cálculo: ${e?.message || 'error en el cálculo.'}`,
         'Mala configuración del cálculo'
@@ -1204,6 +1365,26 @@ export class Calcrepetreprod implements OnInit {
       this.guardando = false;
       this.cdr.detectChanges();
     }
+  }
+
+  private construirLabelIncertidumbre(
+    clave: string,
+    modo: 'absoluta' | 'porcentual',
+    incluirDistribucion = false
+  ): string {
+    const item =
+      this.catalogoIncertidumbres[clave] ?? this.catalogoFallback[clave];
+
+    const partes: string[] = [modo];
+    if (incluirDistribucion && item?.distribution) {
+      partes.push(item.distribution.toLowerCase());
+    }
+
+    if (!item?.name) {
+      return `${clave} (${partes.join(' · ')})`;
+    }
+
+    return `${item.clave} · ${item.name} (${partes.join(' · ')})`;
   }
 
   private obtenerIncertidumbrePorClave(clave: string): Promise<{ id: number }> {

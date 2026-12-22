@@ -464,6 +464,8 @@ export class Calbaseinc implements OnInit {
     this.cdr.detectChanges();
 
     try {
+      const etiquetasBd = await this.obtenerEtiquetasCatalogo();
+
       const res: ResultadoBase = {
         referencia: null,
         estabilidad: null,
@@ -477,6 +479,7 @@ export class Calbaseinc implements OnInit {
 
       // ── U1: Incertidumbre importada ──
       {
+        const nombreU1 = etiquetasBd['U1'];
         try {
           const t = tablas.find((x) => this.tieneClaveU(x, 'U1'));
           if (!t) throw new Error('No hay tabla con clave U1');
@@ -485,7 +488,7 @@ export class Calbaseinc implements OnInit {
           const unidadErr = this.obtenerUnidadColumna(t, 'error');
           const unidadResuelta = this.validarMismaUnidad(
             unidadErr ? [unidadInc, unidadErr] : [unidadInc],
-            'Incertidumbre importada (U1)'
+            `${nombreU1} (U1)`
           );
 
           const incs = this.incertidumbresDe(t).filter(
@@ -501,7 +504,7 @@ export class Calbaseinc implements OnInit {
           const norm = this.normalizarDof(res.referencia);
           calculos.push({
             clave: 'U1',
-            nombre: 'Incertidumbre importada',
+            nombre: nombreU1,
             descripcion: `u_ref = incertidumbre / 2 (${unidadResuelta})`,
             unit: unidadResuelta,
             disponible: true,
@@ -512,7 +515,7 @@ export class Calbaseinc implements OnInit {
         } catch (e: any) {
           calculos.push({
             clave: 'U1',
-            nombre: 'Incertidumbre importada',
+            nombre: nombreU1,
             descripcion: 'u_ref = incertidumbre / 2',
             disponible: false,
             motivo: e?.message ?? 'error',
@@ -522,6 +525,7 @@ export class Calbaseinc implements OnInit {
 
       // ── U2: Estabilidad ──
       {
+        const nombreU2 = etiquetasBd['U2'];
         try {
           const tablasU2 = tablas.filter((x) => this.tieneClaveU(x, 'U2'));
           if (tablasU2.length === 0) {
@@ -573,7 +577,7 @@ export class Calbaseinc implements OnInit {
 
           const unidadResuelta = this.validarMismaUnidad(
             unidadesU2,
-            'Estabilidad (U2)'
+            `${nombreU2} (U2)`
           );
 
           // Calcular la media de errores por cada certificado
@@ -600,7 +604,7 @@ export class Calbaseinc implements OnInit {
           const norm = this.normalizarDof(res.estabilidad);
           calculos.push({
             clave: 'U2',
-            nombre: 'Estabilidad',
+            nombre: nombreU2,
             descripcion: `Desviación estándar de las medias de error por certificado (${unidadResuelta})`,
             unit: unidadResuelta,
             disponible: true,
@@ -611,7 +615,7 @@ export class Calbaseinc implements OnInit {
         } catch (e: any) {
           calculos.push({
             clave: 'U2',
-            nombre: 'Estabilidad',
+            nombre: nombreU2,
             descripcion: 'Desviación estándar de las medias de error por certificado',
             disponible: false,
             motivo: e?.message ?? 'error',
@@ -621,6 +625,7 @@ export class Calbaseinc implements OnInit {
 
       // ── U3: Sesgo ──
       {
+        const nombreU3 = etiquetasBd['U3'];
         try {
           const t = tablas.find((x) => this.tieneClaveU(x, 'U3'));
           if (!t) throw new Error('No hay tabla con clave U3');
@@ -629,7 +634,7 @@ export class Calbaseinc implements OnInit {
           const unidadInc = this.obtenerUnidadColumna(t, 'incertidumbre');
           const unidadResuelta = this.validarMismaUnidad(
             unidadInc ? [unidadErr, unidadInc] : [unidadErr],
-            'Sesgo (U3)'
+            `${nombreU3} (U3)`
           );
 
           const errores = this.erroresDe(t).filter(
@@ -645,7 +650,7 @@ export class Calbaseinc implements OnInit {
           const norm = this.normalizarDof(res.sesgo);
           calculos.push({
             clave: 'U3',
-            nombre: 'Sesgo',
+            nombre: nombreU3,
             descripcion: `|media(error)| respecto a 0 (${unidadResuelta})`,
             unit: unidadResuelta,
             disponible: true,
@@ -656,7 +661,7 @@ export class Calbaseinc implements OnInit {
         } catch (e: any) {
           calculos.push({
             clave: 'U3',
-            nombre: 'Sesgo',
+            nombre: nombreU3,
             descripcion: '|media(error)| respecto a 0',
             disponible: false,
             motivo: e?.message ?? 'error',
@@ -666,6 +671,7 @@ export class Calbaseinc implements OnInit {
 
       // ── U4: Deriva (entre certificaciones) ──
       {
+        const nombreU4 = etiquetasBd['U4'];
         try {
           const candidatosU4 = tablas.filter((x) => this.tieneClaveU(x, 'U4'));
           if (candidatosU4.length < 2) {
@@ -707,7 +713,7 @@ export class Calbaseinc implements OnInit {
 
           const unidadResuelta = this.validarMismaUnidad(
             unidadesU4,
-            'Deriva (U4)'
+            `${nombreU4} (U4)`
           );
 
           if (tabs.length < 2) {
@@ -783,7 +789,7 @@ export class Calbaseinc implements OnInit {
           const norm = this.normalizarDof(res.deriva);
           calculos.push({
             clave: 'U4',
-            nombre: 'Deriva',
+            nombre: nombreU4,
             descripcion: `Cambio de error entre certificaciones (intervalo ${intervaloCalibracion} m, ${unidadResuelta})`,
             unit: unidadResuelta,
             disponible: true,
@@ -794,7 +800,7 @@ export class Calbaseinc implements OnInit {
         } catch (e: any) {
           calculos.push({
             clave: 'U4',
-            nombre: 'Deriva',
+            nombre: nombreU4,
             descripcion: 'Cambio de error entre certificaciones',
             disponible: false,
             motivo: e?.message ?? 'error',
@@ -824,7 +830,7 @@ export class Calbaseinc implements OnInit {
   }
 
   // ── Guardar ──
-  async guardar(): Promise<void> {
+ async guardar(): Promise<void> {
     if (!this.resultado || !this.hojaSeleccionada) {
       this.alert.warning('No hay resultado para guardar.', 'Sin datos');
       return;
@@ -857,6 +863,7 @@ export class Calbaseinc implements OnInit {
 
       for (const calc of calculosGuardables) {
         const catalog = await this.obtenerIncertidumbrePorClave(calc.clave);
+        const nombreCatalogo = catalog.etiqueta ?? calc.nombre;
 
         const yaExiste = (calculosExistentes ?? []).some((c) =>
           (vinculos ?? []).some(
@@ -869,7 +876,7 @@ export class Calbaseinc implements OnInit {
 
         if (yaExiste) {
           this.alert.info(
-            `El componente "${calc.nombre}" ya está guardado para esta hoja.`,
+            `El componente "${nombreCatalogo}" ya está guardado para esta hoja.`,
             'Cálculo ya guardado'
           );
           continue;
@@ -935,12 +942,30 @@ export class Calbaseinc implements OnInit {
 
   private obtenerIncertidumbrePorClave(
     clave: ClaveIncertidumbre
-  ): Promise<{ id: number }> {
+  ): Promise<{ id: number; etiqueta?: string }> {
     return new Promise((resolve, reject) => {
       this.incertidumbreService.obtenerPorClave(clave).subscribe({
-        next: (res) => {
-          if (res?.ok && res.data) resolve({ id: Number(res.data.id) });
-          else reject(new Error(`Incertidumbre "${clave}" no encontrada.`));
+        next: (res: any) => {
+          if (res?.ok && res.data) {
+            const data = res.data;
+            const etiqueta = (
+              data.nombre ??
+              data.name ??
+              data.etiqueta ??
+              data.label ??
+              data.descripcion ??
+              ''
+            )
+              .toString()
+              .trim();
+
+            resolve({
+              id: Number(data.id),
+              etiqueta: etiqueta || undefined,
+            });
+          } else {
+            reject(new Error(`Incertidumbre "${clave}" no encontrada.`));
+          }
         },
         error: (err) => {
           reject(
@@ -953,6 +978,39 @@ export class Calbaseinc implements OnInit {
         },
       });
     });
+  }
+
+  private async obtenerEtiquetasCatalogo(): Promise<
+    Record<ClaveIncertidumbre, string>
+  > {
+    const defaults: Record<ClaveIncertidumbre, string> = {
+      U1: 'Incertidumbre importada',
+      U2: 'Estabilidad',
+      U3: 'Sesgo',
+      U4: 'Deriva',
+    } as Record<ClaveIncertidumbre, string>;
+
+    const claves = Object.keys(defaults) as ClaveIncertidumbre[];
+    const etiquetas: Record<ClaveIncertidumbre, string> = { ...defaults };
+
+    await Promise.all(
+      claves.map(async (clave) => {
+        try {
+          const catalog = await this.obtenerIncertidumbrePorClave(clave);
+          if (catalog.etiqueta) {
+            etiquetas[clave] = catalog.etiqueta;
+          }
+        } catch (e) {
+          console.warn(
+            `[calbaseinc] No se pudo obtener etiqueta de BD para ${clave}, usando respaldo.`,
+            e
+          );
+        }
+      })
+    );
+
+    console.log('[calbaseinc] Etiquetas de catálogo resueltas:', etiquetas);
+    return etiquetas;
   }
 
   // ── Helpers de presentación ──
@@ -1126,15 +1184,19 @@ export class Calbaseinc implements OnInit {
     this.unit_val = limpias[0]
     return primera;
   }
+
   get totalCalculos(): number {
     return this.calculos.length;
   }
+
   get totalDisponibles(): number {
     return this.calculos.filter((c) => c.disponible).length;
   }
+
   get puedeCalcular(): boolean {
     return !!this.hojaSeleccionada && !this.calculando && !this.guardando;
   }
+
   get puedeGuardar(): boolean {
     return (
       this.mostrarResultado &&
