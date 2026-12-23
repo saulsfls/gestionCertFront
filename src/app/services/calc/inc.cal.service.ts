@@ -8,7 +8,9 @@ import {
   ReferenciaInput,
   SesgoInput,
   UncertaintyOutput,
-  ResolucionInput
+  ResolucionInput,
+  CombinadaInput,
+  CombinadaOutput
 } from '../../models/inc.cal.models';
 
 
@@ -330,4 +332,73 @@ export class IncCalService {
 
     return { uncertainty, dof: DOF_INF };
   }
+
+  // 8. INCERTIDUMBRE COMBINADA Y GRADOS DE LIBERTAD EFECTIVOS — IEC 60060-2 & JCGM 100:2008
+calcularIncertidumbreCombinada(input: CombinadaInput): CombinadaOutput {
+  const { componentes } = input;
+
+  if (!componentes?.length) {
+    throw new Error('Debe proporcionar al menos una componente de incertidumbre');
+  }
+
+  const normalizadas = componentes.map((c, idx) => {
+    const uncertainty = Number(c.uncertainty);
+    if (!Number.isFinite(uncertainty) || uncertainty < 0) {
+      throw new Error(`Incertidumbre inválida en componente [${idx}]`);
+    }
+
+    const esInfinito = Boolean(c.dof_inf);
+    const dofRaw = Number(c.dof);
+
+    if (!esInfinito && (!Number.isFinite(dofRaw) || dofRaw <= 0)) {
+      throw new Error(`dof inválido en componente [${idx}] cuando dof_inf es falso`);
+    }
+
+    return {
+      uncertainty,
+      dof: esInfinito ? DOF_INF : dofRaw,
+    };
+  });
+
+  // u.combinada = sqrt(sum(u^2))
+  const sumaCuadrados = normalizadas.reduce(
+    (acc, c) => acc + c.uncertainty ** 2,
+    0
+  );
+  const uncertaintyCombinada = Math.sqrt(sumaCuadrados);
+
+  if (uncertaintyCombinada === 0) {
+    return {
+      uncertaintyCombinada: 0,
+      dofEfectivos: DOF_INF,
+      coefExpansion: this.stats.qtUpper(0.025, DOF_INF),
+      uncertaintyExpandida: 0,
+      uncertaintyExpandidaK2: 0,
+    };
+  }
+
+  // dof.efectivos = floor((u.combinada^4) / sum((u^4) / dof))
+  const denominador = normalizadas.reduce(
+    (acc, c) => acc + c.uncertainty ** 4 / c.dof,
+    0
+  );
+
+  const dofEfectivos =
+    denominador === 0
+      ? DOF_INF
+      : Math.floor(uncertaintyCombinada ** 4 / denominador);
+
+  // coef.expansion = qt(0.025, dof.efectivos, lower.tail = FALSE)
+  const coefExpansion = this.stats.qtUpper(0.025, dofEfectivos);
+
+  return {
+    uncertaintyCombinada,
+    dofEfectivos,
+    coefExpansion,
+    uncertaintyExpandida: coefExpansion * uncertaintyCombinada,
+    uncertaintyExpandidaK2: 2 * uncertaintyCombinada,
+  };
+}
+
+
 }

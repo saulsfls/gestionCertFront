@@ -27,6 +27,9 @@ import { Listcalinc } from './components/incertidumbres/listcalinc/listcalinc';
 import { Tomadatoscert } from './components/incertidumbres/tomadatos/tomadatoscert/tomadatoscert';
 import { Calbaseinc } from './components/incertidumbres/base/calbaseinc/calbaseinc';
 import { Viewpt } from './components/cert/viewpt/viewpt';
+import { Confpresupuesto } from './components/presupuesto/confpresupuesto/confpresupuesto';
+import { Viewpresupuesto } from './components/presupuesto/viewpresupuesto/viewpresupuesto';
+import { Listpresupuesto } from './components/presupuesto/listpresupuesto/listpresupuesto';
 //import { Repetyreprod } from './components/incertidumbres/base/repetyreprod/repetyreprod';
 
 export const routes: Routes = [
@@ -70,7 +73,11 @@ export const routes: Routes = [
       //Rutas del calculo de incertidumbre
       { path: 'list-cal-inc', component: Listcalinc, title: 'Calculos realizados, de las incertidumbres'},
       { path: 'cal-repet-reprod', component: Calcrepetreprod, title: 'Calculo de de repetibilidad y reproducibilidad'},
-      { path: 'cal-inc-cert', component: Calbaseinc, title: 'Calculo de las incertidumbres del Certificado'}
+      { path: 'cal-inc-cert', component: Calbaseinc, title: 'Calculo de las incertidumbres del Certificado'},
+      //Rutas de la generacion del presupuesto
+      { path: 'cal-budget', component: Confpresupuesto, title: 'Nuevo Presupuesto de Incertidumbre' },
+      { path: 'list-budget', component: Listpresupuesto, title: 'Lista de Presupuestos Calculados'},
+      { path: 'view-budget', component: Viewpresupuesto, title: 'Detalle del presupuesto'}
     ]
   },
   // Fallback

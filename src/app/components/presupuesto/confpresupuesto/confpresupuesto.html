@@ -1,0 +1,312 @@
+<div class="container-fluid py-4">
+  <h3 class="fw-bold text-danger mb-3">
+    <i class="bi bi-gear me-1"></i> Configuración de Presupuesto de Incertidumbre
+  </h3>
+
+  <!-- ===================== FILTROS ===================== -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="row g-3 align-items-end">
+
+        <!-- Equipo -->
+        <div class="col-12 col-md-4">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-cpu me-1"></i>Equipo
+          </label>
+          <select
+            class="form-select form-select-sm"
+            [(ngModel)]="selectedEquipmentId"
+            (ngModelChange)="onEquipmentChange()"
+            [disabled]="cargandoEquipos"
+          >
+            <option value="">-- Selecciona un equipo --</option>
+            <option *ngFor="let eq of equipmentIds" [value]="eq.id">
+              {{ eq.id }} --- {{ eq.nombre }}
+            </option>
+          </select>
+        </div>
+
+        <!-- PT -->
+        <div class="col-12 col-md-4">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-journal-code me-1"></i>Procedimiento técnico (PT)
+          </label>
+          <select
+            class="form-select form-select-sm"
+            [(ngModel)]="selectedPt"
+            (ngModelChange)="onPtChange()"
+            [disabled]="!selectedEquipmentId || ptsDisponibles.length === 0 || cargandoPts"
+          >
+            <option value="">
+              {{ !selectedEquipmentId
+                  ? '— Primero selecciona un equipo —'
+                  : (ptsDisponibles.length === 0
+                      ? '— Este equipo no tiene PTs —'
+                      : '— Seleccione un PT —') }}
+            </option>
+            <option *ngFor="let pt of ptsDisponibles" [value]="pt">{{ pt }}</option>
+          </select>
+        </div>
+
+        <!-- Unidad -->
+        <div class="col-12 col-md-4">
+          <label class="form-label fw-bold small text-secondary mb-1">
+            <i class="bi bi-rulers me-1"></i>Unidad
+            <span class="badge bg-success-subtle text-success-emphasis ms-1"
+                  *ngIf="unidadesDisponibles.length">
+              {{ unidadesDisponibles.length }}
+            </span>
+          </label>
+          <select
+            class="form-select form-select-sm"
+            [(ngModel)]="selectedUnit"
+            (ngModelChange)="onUnitChange()"
+            [disabled]="!selectedPt || unidadesDisponibles.length === 0 || cargandoCalculos"
+          >
+            <option value="">
+              {{ !selectedPt
+                  ? '— Primero selecciona un PT —'
+                  : (unidadesDisponibles.length === 0
+                      ? '— Sin unidades disponibles —'
+                      : '— Seleccione una unidad —') }}
+            </option>
+            <option *ngFor="let u of unidadesDisponibles" [value]="u">{{ u }}</option>
+          </select>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== LOADER ===================== -->
+  <div *ngIf="cargandoCalculos" class="text-center py-5">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Cargando…</span>
+    </div>
+    <p class="text-muted mt-2 small">Cargando cálculos de incertidumbre...</p>
+  </div>
+
+  <!-- ===================== ESTADO VACÍO ===================== -->
+  <div *ngIf="!cargandoCalculos && !selectedEquipmentId" class="text-center text-muted py-5">
+    <i class="bi bi-inbox display-4 d-block mb-2"></i>
+    <p class="mb-0">Selecciona un equipo para comenzar.</p>
+  </div>
+
+  <div *ngIf="!cargandoCalculos && selectedEquipmentId && !selectedPt" class="text-center text-muted py-5">
+    <i class="bi bi-journal-code display-4 d-block mb-2"></i>
+    <p class="mb-0">Selecciona un PT para ver los cálculos disponibles.</p>
+  </div>
+
+  <div *ngIf="!cargandoCalculos && selectedPt && !selectedUnit" class="text-center text-muted py-5">
+    <i class="bi bi-rulers display-4 d-block mb-2"></i>
+    <p class="mb-0">Selecciona una unidad para ver los cálculos disponibles.</p>
+  </div>
+
+  <!-- ===================== LISTA DE CÁLCULOS ===================== -->
+  <div *ngIf="!cargandoCalculos && selectedUnit && calculosFiltrados.length > 0" class="card shadow-sm mb-4">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <span class="fw-bold">
+        <i class="bi bi-puzzle me-1"></i>
+        Cálculos disponibles
+        <span class="badge bg-info ms-2">{{ calculosFiltrados.length }}</span>
+        <span class="badge bg-success ms-1" *ngIf="totalSeleccionados">
+          {{ totalSeleccionados }} seleccionado(s)
+        </span>
+      </span>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-sm btn-outline-light"
+                (click)="seleccionarTodos()">
+          <i class="bi bi-check2-all me-1"></i>Seleccionar todos
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-light"
+                (click)="deseleccionarTodos()">
+          <i class="bi bi-x-square me-1"></i>Deseleccionar
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover table-bordered align-middle mb-0 small">
+          <thead class="table-dark">
+            <tr>
+              <th style="width: 44px;" class="text-center">
+                <i class="bi bi-check2-square"></i>
+              </th>
+              <th>Clave</th>
+              <th>Componente</th>
+              <th>Tipo</th>
+              <th>Unidad</th>
+              <th class="text-end">u (incertidumbre)</th>
+              <th class="text-end">gl (dof)</th>
+              <th>Creado</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let c of calculosFiltrados; trackBy: trackByCalcId"
+                [ngClass]="c.seleccionado ? 'table-primary' : ''"
+                (click)="toggleSeleccion(c)"
+                style="cursor: pointer;">
+              <td class="text-center">
+                <input type="checkbox"
+                       class="form-check-input"
+                       [checked]="c.seleccionado"
+                       (click)="$event.stopPropagation(); toggleSeleccion(c)" />
+              </td>
+              <td>
+                <span class="badge bg-dark">{{ c.u_clave || '—' }}</span>
+              </td>
+              <td class="fw-semibold">{{ c.u_name || '—' }}</td>
+              <td class="text-muted">{{ c.u_type || '—' }}</td>
+              <td>{{ c.unit || '—' }}</td>
+              <td class="text-end fw-bold">{{ fmt4(c.uncertainty) }}</td>
+              <td class="text-end">
+                <span *ngIf="c.dof_inf" class="fst-italic">∞</span>
+                <ng-container *ngIf="!c.dof_inf">{{ fmt4(c.dof) }}</ng-container>
+              </td>
+              <td class="small text-nowrap">{{ formatearFecha(c.created_at) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Botón calcular -->
+    <div class="card-footer d-flex justify-content-end">
+      <button type="button"
+              class="btn btn-success px-4 shadow-sm"
+              (click)="calcular()"
+              [disabled]="!puedeCalcular">
+        <span *ngIf="calculando" class="spinner-border spinner-border-sm me-2"></span>
+        <i *ngIf="!calculando" class="bi bi-calculator me-1"></i>
+        {{ calculando ? 'Calculando…' : 'Calcular incertidumbre combinada' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================== SIN CÁLCULOS ===================== -->
+  <div *ngIf="!cargandoCalculos && selectedUnit && calculosFiltrados.length === 0" class="text-center text-muted py-5">
+    <i class="bi bi-exclamation-circle display-4 d-block mb-2"></i>
+    <p class="mb-0">No hay cálculos de incertidumbre para este equipo/PT/unidad.</p>
+    <p class="small">Asegúrate de haber calculado y guardado las incertidumbres base (U1–U4).</p>
+  </div>
+
+  <!-- ===================== RESULTADO CMC-STYLE ===================== -->
+  <div *ngIf="mostrarResultado && resultadoCombinado" class="cmc-resultado mb-4">
+
+    <!-- Encabezado -->
+    <header class="encabezado">
+      <div>
+        <h3>Resultados del Presupuesto de Incertidumbre</h3>
+        <p class="subtitulo" *ngIf="selectedEquipmentId">
+          Equipo: {{ selectedEquipmentId }} — PT: {{ selectedPt }} — Unidad: {{ selectedUnit }}
+        </p>
+      </div>
+      <div class="acciones">
+        <button type="button"
+                class="btn btn-outline-secondary"
+                (click)="guardar()"
+                [disabled]="!puedeGuardar">
+          <span *ngIf="guardando" class="spinner-border spinner-border-sm me-1"></span>
+          <i *ngIf="!guardando && !guardadoExitoso" class="bi bi-floppy me-1"></i>
+          <i *ngIf="guardadoExitoso" class="bi bi-check-circle-fill me-1"></i>
+          {{ guardando ? 'Guardando…' : (guardadoExitoso ? 'Guardado' : 'Guardar presupuesto') }}
+        </button>
+      </div>
+    </header>
+
+    <!-- Meta info -->
+    <div class="meta">
+      <span>
+        <strong>Equipo: </strong>{{ selectedEquipmentId || '—' }}
+      </span>
+      <span>
+        <strong>Procedimiento técnico (PT): </strong>{{ selectedPt || '—' }}
+      </span>
+      <span>
+        <strong>Unidad: </strong>{{ selectedUnit || '—' }}
+      </span>
+      <span>
+        <strong>Componentes incluidos: </strong>{{ totalSeleccionados }}
+      </span>
+      <span>
+        <strong>Estado: </strong>
+        <span class="badge" [ngClass]="guardadoExitoso ? 'bg-success' : 'bg-warning text-dark'">
+          {{ guardadoExitoso ? 'Guardado' : 'Calculado (sin guardar)' }}
+        </span>
+      </span>
+      <span *ngIf="budgetGuardado">
+        <strong>Presupuesto #: </strong>{{ budgetGuardado.id }}
+      </span>
+    </div>
+
+    <!-- Tarjetas resumen -->
+    <div class="tarjetas-resumen">
+      <div class="tarjeta">
+        <span class="label">u combinada</span>
+        <span class="valor">{{ fmt4(resultadoCombinado.uncertaintyCombinada) }}</span>
+      </div>
+      <div class="tarjeta">
+        <span class="label">Grados de libertad efectivos</span>
+        <span class="valor">
+          <span *ngIf="resultadoCombinado.dofEfectivos >= 1e6" class="fst-italic">∞</span>
+          <ng-container *ngIf="resultadoCombinado.dofEfectivos < 1e6">
+            {{ resultadoCombinado.dofEfectivos }}
+          </ng-container>
+        </span>
+      </div>
+      <div class="tarjeta">
+        <span class="label">Coef. expansión (k)</span>
+        <span class="valor">{{ fmt4(resultadoCombinado.coefExpansion) }}</span>
+      </div>
+      <div class="tarjeta destacada">
+        <span class="label">U expandida (K=2)</span>
+        <span class="valor">{{ fmt4(resultadoCombinado.uncertaintyExpandidaK2) }}</span>
+      </div>
+    </div>
+
+    <span class="text-muted">
+      La incertidumbre expandida se calcula bajo la normal con (k=2).
+    </span><br>
+    <span class="text-muted">
+      El coeficiente de expansión y grados de libertad son de <strong>"referencia"</strong>.
+    </span>
+
+    <!-- Tabla de fuentes de incertidumbre -->
+    <table class="tabla-fuentes mt-3">
+      <thead>
+        <tr>
+          <th>Fuente</th>
+          <th>Valor</th>
+          <th>Peso</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let f of fuentes">
+          <td>{{ f.nombre }}</td>
+          <td class="num">{{ fmt4(f.valor) }}</td>
+          <td class="num">{{ f.pesoPct | number:'1.1-1' }}%</td>
+          <td class="barra-celda">
+            <div class="barra">
+              <div class="barra-relleno" [style.width.%]="f.pesoPct"></div>
+            </div>
+          </td>
+        </tr>
+        <tr *ngIf="fuentes.length === 0">
+          <td colspan="4" class="text-center text-muted">
+            Sin componentes de incertidumbre registrados.
+          </td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="2"><strong>Incertidumbre combinada</strong></td>
+          <td class="num"><strong>{{ fmt4(resultadoCombinado.uncertaintyCombinada) }}</strong></td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+
+  </div>
+</div>

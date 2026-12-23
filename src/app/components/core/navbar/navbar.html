@@ -157,7 +157,7 @@
             <ul class="dropdown-menu" [class.show]="dropdowns.calculo">
               <li>
                 <a class="dropdown-item" routerLink="/cal-repet-reprod" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.calculo = false">
-                  <i class="bi bi-sliders me-2 text-info"></i>Calcular Incertidumbre de Repetibilidad y Reproducibilidad
+                  <i class="bi bi-sliders me-2 text-info"></i>Calcular Incertidumbre de Resolucion, Repetibilidad y Reproducibilidad
                 </a>
               </li>
               <li>
@@ -169,6 +169,12 @@
                <li>
                 <a class="dropdown-item" routerLink="/list-cal-inc" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.calculo = false">
                   <i class="bi bi-list-ul me-2 text-primary"></i>Lista de cálculos de incertidumbre
+                </a>
+              </li>
+               <li><hr class="dropdown-divider"></li>
+               <li>
+                <a class="dropdown-item" routerLink="/cal-budget" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.calculo = false">
+                  <i class="bi bi-plus-circle me-2 text-success"></i>Calcular un nuevo presupuesto
                 </a>
               </li>
             </ul>

@@ -48,3 +48,23 @@ export interface SesgoInput {
   porcentaje: boolean;     // default false
 }
 export type SesgoOutput = UncertaintyOutput;
+
+export interface IncertidumbreComponente {
+  uncertainty: number;
+  dof: number;
+  dof_inf: boolean | number; // 1 / true => DOF_INF (1e100)
+  unit?: string | null;
+  pt?: string;
+}
+
+export interface CombinadaInput {
+  componentes: IncertidumbreComponente[];
+}
+
+export interface CombinadaOutput {
+  uncertaintyCombinada: number;
+  dofEfectivos: number;
+  coefExpansion: number;
+  uncertaintyExpandida: number;
+  uncertaintyExpandidaK2: number;
+}

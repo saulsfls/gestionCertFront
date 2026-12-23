@@ -1,0 +1,121 @@
+.cmc-resultado {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 16px 20px;
+  font-family: system-ui, sans-serif;
+  color: #1f2937;
+}
+
+.encabezado {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+
+.cmc-resultado h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.cmc-resultado .subtitulo { margin: 0; color: #6b7280; font-size: 0.85rem; }
+
+.cmc-resultado .acciones { display: flex; gap: 8px; }
+
+.cmc-resultado .btn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.cmc-resultado .meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: #4b5563;
+  margin-bottom: 12px;
+}
+
+.cmc-resultado .tarjetas-resumen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.cmc-resultado .tarjeta {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #f9fafb;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cmc-resultado .tarjeta .label {
+  font-size: 0.78rem;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+.cmc-resultado .tarjeta .valor {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.cmc-resultado .tarjeta.destacada {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+.cmc-resultado .tarjeta.destacada .valor { color: #1d4ed8; }
+
+.cmc-resultado .tabla-fuentes {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+.cmc-resultado .tabla-fuentes th,
+.cmc-resultado .tabla-fuentes td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #e5e7eb;
+  text-align: left;
+}
+.cmc-resultado .tabla-fuentes th {
+  background: #f3f4f6;
+  font-weight: 600;
+  color: #374151;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+.cmc-resultado .tabla-fuentes td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cmc-resultado .tabla-fuentes tfoot td { border-top: 2px solid #d1d5db; }
+
+.cmc-resultado .barra-celda { width: 120px; }
+.cmc-resultado .barra {
+  background: #e5e7eb;
+  border-radius: 4px;
+  height: 8px;
+  overflow: hidden;
+}
+.cmc-resultado .barra-relleno {
+  height: 100%;
+  background: linear-gradient(90deg, #60a5fa, #1d4ed8);
+  transition: width .25s ease;
+}
+
+.cmc-resultado .vacio {
+  padding: 24px;
+  text-align: center;
+  color: #9ca3af;
+  font-size: 0.9rem;
+}
+
+.cmc-resultado .error-box {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 0.88rem;
+}

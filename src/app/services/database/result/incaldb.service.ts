@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpParams, HttpErrorResponse } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, map, Observable } from 'rxjs';
 import { environment } from '../../../../environment/environment';
 
 import { AuthService } from '../../auth/auth.service';
@@ -474,4 +474,13 @@ export class IncaldbService {
     }
     return err instanceof Error ? err.message : 'Error desconocido';
   }
+
+  // En IncaldbService
+  listarPorEquipoPt(equipment_id: string, pt: string): Observable<CalUncertainty[]> {
+    return this.http.get<{ ok: boolean; data: CalUncertainty[] }>(
+      `${this.baseUrl}/`,
+      { params: new HttpParams().set('equipment_id', equipment_id).set('pt', pt) }
+    ).pipe(map(r => r.data ?? []));
+  }
+
 }
