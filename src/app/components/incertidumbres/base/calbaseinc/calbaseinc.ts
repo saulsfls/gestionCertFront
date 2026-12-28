@@ -1,3 +1,5 @@
+// archivo: src/app/.../calbaseinc.ts (el path que ya tengas)
+
 import {
   ChangeDetectorRef,
   Component,
@@ -18,6 +20,7 @@ import {
 import { IncertidumbreService } from '../../../../services/database/home/incertidumbre.service';
 import { DataSheet } from '../../../../models/hojadatos.models';
 import { UncertaintyOutput } from '../../../../models/inc.cal.models';
+import { fmtSig2 } from '../../../../models/r.stats.util';
 
 // ── Claves de incertidumbre ──
 type ClaveIncertidumbre = 'U1' | 'U2' | 'U3' | 'U4';
@@ -60,6 +63,8 @@ interface CalculoDisponible {
   uncertainty?: number;
   dof?: number;
   dofInf?: boolean;
+  /** Estado de la incertidumbre en el catálogo */
+  estadoCatalogo?: 'ok' | 'obsoleta' | 'no-existe';
 }
 
 interface ResultadoBase {
@@ -80,7 +85,6 @@ interface CertificadoResumen {
   mediaError: number;
 }
 
-
 interface EquipoOpcion {
   id: string;
   nombre: string;
@@ -88,6 +92,9 @@ interface EquipoOpcion {
 }
 
 const CLAVES_ORDEN: readonly ClaveIncertidumbre[] = ['U1', 'U2', 'U3', 'U4'];
+
+/** Clave obsoleta que NO se calcula ni se guarda */
+const CLAVE_OBSOLETA: ClaveIncertidumbre = 'U2';
 
 @Component({
   selector: 'app-calbaseinc',
@@ -138,7 +145,7 @@ export class Calbaseinc implements OnInit {
 
   /** Umbral para considerar el dof como infinito (evita overflow en decimal(20,6)). */
   private readonly DOF_INF_UMBRAL = 1e6;
-  unit_val="";
+  unit_val = '';
 
   ngOnInit(): void {
     this.cargarEquipos();
@@ -232,7 +239,7 @@ export class Calbaseinc implements OnInit {
     this.cargarHojas();
   }
 
-  // ── Carga de hojas (sin validaciones, filtra por claves presentes) ──
+  // ── Carga de hojas ──
   private cargarHojas(): void {
     this.cargandoHojas = true;
     this.cdr.detectChanges();
@@ -261,7 +268,6 @@ export class Calbaseinc implements OnInit {
             const data = this.hojasService.parseData<any>(h);
             const rawTables = data?.['Data Table'];
 
-
             const tablas: TablaHoja[] = Array.isArray(rawTables)
               ? rawTables.map((t: any, idx: number) => {
                   const refStr = String(t?.ref_value ?? '').trim();
@@ -278,10 +284,10 @@ export class Calbaseinc implements OnInit {
                         String(c).trim().toUpperCase()
                       )
                     : [String(t?.clave_u ?? '').trim().toUpperCase()];
-                    const ciRaw = Number(t?.calibration_interval);
-                    const calibration_interval =
-                      Number.isFinite(ciRaw) && ciRaw > 0 ? ciRaw : null;
-                      this.calibration=calibration_interval;
+                  const ciRaw = Number(t?.calibration_interval);
+                  const calibration_interval =
+                    Number.isFinite(ciRaw) && ciRaw > 0 ? ciRaw : null;
+                  this.calibration = calibration_interval;
 
                   return {
                     tablaIndex: idx,
@@ -293,7 +299,7 @@ export class Calbaseinc implements OnInit {
                     ref_value: refStr,
                     ref_min,
                     ref_max,
-                    calibration_interval,   // ← nuevo
+                    calibration_interval,
                     comments: String(t?.comments ?? ''),
                     columns: (t?.columns ?? []).map((c: any) => ({
                       key: String(c.key ?? ''),
@@ -317,6 +323,20 @@ export class Calbaseinc implements OnInit {
             const clavesPresentes = CLAVES_ORDEN.filter((c) =>
               clavesSet.has(c)
             );
+
+            // ── Validación: solo hojas con U1, U2, U3 y U4 ──
+            const tieneTodasLasClaves =
+              clavesPresentes.length === CLAVES_ORDEN.length &&
+              CLAVES_ORDEN.every((c) => clavesSet.has(c));
+
+            if (!tieneTodasLasClaves) {
+              console.info(
+                `[calbaseinc] Hoja #${h.id} descartada: no contiene todas las claves ${CLAVES_ORDEN.join(
+                  ', '
+                )}. Presentes: [${clavesPresentes.join(', ') || 'ninguna'}].`
+              );
+              continue;
+            }
 
             opciones.push({
               hojaId: Number(h.id ?? 0),
@@ -346,6 +366,12 @@ export class Calbaseinc implements OnInit {
           } else {
             this.selectedHojaId = null;
             this.hojaSeleccionada = null;
+            this.alert.warning(
+              `No hay hojas de datos que contengan las 4 claves (${CLAVES_ORDEN.join(
+                ', '
+              )}) para el equipo "${this.selectedEquipmentId}" y PT "${this.selectedPt}".`,
+              'Sin hojas válidas'
+            );
           }
 
           this.cdr.detectChanges();
@@ -368,8 +394,6 @@ export class Calbaseinc implements OnInit {
       day: '2-digit',
     });
   }
-
-
 
   onHojaChange(): void {
     if (this.selectedHojaId == null) {
@@ -433,7 +457,6 @@ export class Calbaseinc implements OnInit {
     return this.extraerColumna(t, 'incertidumbre');
   }
 
-  /** Normaliza el dof: si es infinito devuelve { dof: 0, dofInf: true }. */
   private normalizarDof(output: UncertaintyOutput | null): {
     dof: number;
     dofInf: boolean;
@@ -445,7 +468,7 @@ export class Calbaseinc implements OnInit {
     return { dof: d, dofInf: false };
   }
 
-  // ── Cálculo U1–U4 ──
+  // ── Cálculo U1, U3, U4 (U2 excluida por obsoleta) ──
   private tieneClaveU(tabla: any, clave: string): boolean {
     const raw = tabla?.clave_u;
     if (Array.isArray(raw)) {
@@ -464,7 +487,13 @@ export class Calbaseinc implements OnInit {
     this.cdr.detectChanges();
 
     try {
-      const etiquetasBd = await this.obtenerEtiquetasCatalogo();
+      const etiquetasCatalogo = await this.obtenerEtiquetasCatalogo();
+      const etiquetasBd: Record<ClaveIncertidumbre, string> = {
+        U1: etiquetasCatalogo.U1.etiqueta,
+        U2: etiquetasCatalogo.U2.etiqueta,
+        U3: etiquetasCatalogo.U3.etiqueta,
+        U4: etiquetasCatalogo.U4.etiqueta,
+      };
 
       const res: ResultadoBase = {
         referencia: null,
@@ -495,7 +524,9 @@ export class Calbaseinc implements OnInit {
             (v): v is number => typeof v === 'number' && Number.isFinite(v)
           );
           if (incs.length === 0) {
-            throw new Error('Sin valores válidos en columna "incertidumbre" en U1');
+            throw new Error(
+              'Sin valores válidos en columna "incertidumbre" en U1'
+            );
           }
 
           res.referencia = this.incCal.calcularReferencia({
@@ -511,6 +542,7 @@ export class Calbaseinc implements OnInit {
             uncertainty: res.referencia.uncertainty,
             dof: norm.dof,
             dofInf: norm.dofInf,
+            estadoCatalogo: etiquetasCatalogo.U1.estado,
           } as CalculoDisponible);
         } catch (e: any) {
           calculos.push({
@@ -519,108 +551,20 @@ export class Calbaseinc implements OnInit {
             descripcion: 'u_ref = incertidumbre / 2',
             disponible: false,
             motivo: e?.message ?? 'error',
+            estadoCatalogo: etiquetasCatalogo.U1.estado,
           });
         }
       }
 
-      // ── U2: Estabilidad ──
+      // ── U2: OMITIDA (obsoleta en catálogo) ──
+      // No se calcula, no se agrega a `calculos`. Solo se registra en consola
+      // con fines de diagnóstico.
       {
-        const nombreU2 = etiquetasBd['U2'];
-        try {
-          const tablasU2 = tablas.filter((x) => this.tieneClaveU(x, 'U2'));
-          if (tablasU2.length === 0) {
-            throw new Error('No hay tablas con clave U2');
-          }
-
-          // Ordenar del certificado más antiguo al más reciente si existe fecha válida
-          const ordenadas = [...tablasU2].sort((a: any, b: any) => {
-            const fa = Date.parse(
-              a?.date_cal ?? a?.columns?.[0]?.date_cal ?? a?.createdAt ?? ''
-            );
-            const fb = Date.parse(
-              b?.date_cal ?? b?.columns?.[0]?.date_cal ?? b?.createdAt ?? ''
-            );
-            if (Number.isFinite(fa) && Number.isFinite(fb)) return fa - fb;
-            return 0;
-          });
-
-          // Agrupar errores por certificado y validar misma unidad en columnas
-          const erroresPorCertificado = new Map<string, number[]>();
-          const unidadesU2: Array<string | null> = [];
-
-          ordenadas.forEach((t: any, idx: number) => {
-            const errs = this.erroresDe(t).filter(
-              (v): v is number => typeof v === 'number' && Number.isFinite(v)
-            );
-            if (errs.length === 0) return;
-
-            const unidadErr = this.obtenerUnidadColumna(t, 'error');
-            const unidadInc = this.obtenerUnidadColumna(t, 'incertidumbre');
-            unidadesU2.push(unidadErr);
-            if (unidadInc) {
-              unidadesU2.push(unidadInc);
-            }
-
-            const certKey = String(
-              t?.certificate_id ??
-                t?.certificate ??
-                t?.columns?.[0]?.certificate ??
-                t?.table_id ??
-                t?.columns?.[0]?.table_id ??
-                `cert_${idx}`
-            ).trim();
-
-            const lista = erroresPorCertificado.get(certKey) ?? [];
-            lista.push(...errs);
-            erroresPorCertificado.set(certKey, lista);
-          });
-
-          const unidadResuelta = this.validarMismaUnidad(
-            unidadesU2,
-            `${nombreU2} (U2)`
-          );
-
-          // Calcular la media de errores por cada certificado
-          const mediasCertificados = Array.from(erroresPorCertificado.values()).map(
-            (errs) => errs.reduce((acc, val) => acc + val, 0) / errs.length
-          );
-
-          if (mediasCertificados.length < 2) {
-            throw new Error(
-              'Se requieren al menos 2 certificados con errores para estimar estabilidad'
-            );
-          }
-
-          console.log(
-            'Medias por certificado enviadas a estabilidad:',
-            mediasCertificados,
-            'Unidad:',
-            unidadResuelta
-          );
-          res.estabilidad = this.incCal.calcularEstabilidad({
-            errores: mediasCertificados,
-          });
-
-          const norm = this.normalizarDof(res.estabilidad);
-          calculos.push({
-            clave: 'U2',
-            nombre: nombreU2,
-            descripcion: `Desviación estándar de las medias de error por certificado (${unidadResuelta})`,
-            unit: unidadResuelta,
-            disponible: true,
-            uncertainty: res.estabilidad.uncertainty,
-            dof: norm.dof,
-            dofInf: norm.dofInf,
-          } as CalculoDisponible);
-        } catch (e: any) {
-          calculos.push({
-            clave: 'U2',
-            nombre: nombreU2,
-            descripcion: 'Desviación estándar de las medias de error por certificado',
-            disponible: false,
-            motivo: e?.message ?? 'error',
-          });
-        }
+        const tieneU2 = tablas.some((x) => this.tieneClaveU(x, 'U2'));
+        console.info(
+          '[calbaseinc] U2 (Estabilidad) omitida por estar OBSOLETA en catálogo.',
+          { tieneTablasU2EnHoja: tieneU2 }
+        );
       }
 
       // ── U3: Sesgo ──
@@ -657,6 +601,7 @@ export class Calbaseinc implements OnInit {
             uncertainty: res.sesgo.uncertainty,
             dof: norm.dof,
             dofInf: norm.dofInf,
+            estadoCatalogo: etiquetasCatalogo.U3.estado,
           } as CalculoDisponible);
         } catch (e: any) {
           calculos.push({
@@ -665,6 +610,7 @@ export class Calbaseinc implements OnInit {
             descripcion: '|media(error)| respecto a 0',
             disponible: false,
             motivo: e?.message ?? 'error',
+            estadoCatalogo: etiquetasCatalogo.U3.estado,
           });
         }
       }
@@ -722,7 +668,6 @@ export class Calbaseinc implements OnInit {
             );
           }
 
-          // ── Resolver intervalo de calibración ──
           const intervalos = Array.from(
             new Set(
               tabs
@@ -796,6 +741,7 @@ export class Calbaseinc implements OnInit {
             uncertainty: res.deriva.uncertainty,
             dof: norm.dof,
             dofInf: norm.dofInf,
+            estadoCatalogo: etiquetasCatalogo.U4.estado,
           } as CalculoDisponible);
         } catch (e: any) {
           calculos.push({
@@ -804,6 +750,7 @@ export class Calbaseinc implements OnInit {
             descripcion: 'Cambio de error entre certificaciones',
             disponible: false,
             motivo: e?.message ?? 'error',
+            estadoCatalogo: etiquetasCatalogo.U4.estado,
           });
         }
       }
@@ -815,7 +762,7 @@ export class Calbaseinc implements OnInit {
 
       const disponibles = calculos.filter((c) => c.disponible).length;
       this.alert.success(
-        `Cálculo completado: ${disponibles} de ${calculos.length} componentes.`,
+        `Cálculo completado: ${disponibles} de ${calculos.length} componentes (U2 omitida por obsoleta).`,
         'Listo'
       );
     } catch (e: any) {
@@ -830,14 +777,13 @@ export class Calbaseinc implements OnInit {
   }
 
   // ── Guardar ──
- async guardar(): Promise<void> {
+  async guardar(): Promise<void> {
     if (!this.resultado || !this.hojaSeleccionada) {
       this.alert.warning('No hay resultado para guardar.', 'Sin datos');
       return;
     }
     if (this.guardando || this.guardadoExitoso) return;
 
-    // Solo exigimos uncertainty; dof puede ser 0 si dofInf = true
     const calculosGuardables = this.calculos.filter(
       (c) => c.disponible && c.uncertainty != null
     );
@@ -856,13 +802,57 @@ export class Calbaseinc implements OnInit {
       const hojaId = this.hojaSeleccionada.hojaId;
       const creados: CalUncertainty[] = [];
 
+      const omitidosObsoletas: Array<{ clave: string; nombre: string }> = [];
+      const omitidosNoExisten: Array<{ clave: string; nombre: string }> = [];
+      const yaGuardados: Array<{ clave: string; nombre: string }> = [];
+
       const [calculosExistentes, vinculos] = await Promise.all([
         this.incaldb.listarCalUncertainty(),
         this.incaldb.listar({ data_sheet_id: hojaId }),
       ]);
 
       for (const calc of calculosGuardables) {
-        const catalog = await this.obtenerIncertidumbrePorClave(calc.clave);
+        // Defensa: nunca guardar U2 aunque llegue por error
+        if (calc.clave === CLAVE_OBSOLETA) {
+          omitidosObsoletas.push({
+            clave: calc.clave,
+            nombre: calc.nombre,
+          });
+          calc.estadoCatalogo = 'obsoleta';
+          continue;
+        }
+
+        let catalog: { id: number; etiqueta?: string; obsolete: boolean };
+        try {
+          catalog = await this.obtenerIncertidumbrePorClave(calc.clave);
+        } catch (e: any) {
+          const esObsoleta = Boolean(e?.obsolete);
+          if (esObsoleta) {
+            omitidosObsoletas.push({
+              clave: calc.clave,
+              nombre: calc.nombre,
+            });
+            calc.estadoCatalogo = 'obsoleta';
+          } else {
+            omitidosNoExisten.push({
+              clave: calc.clave,
+              nombre: calc.nombre,
+            });
+            calc.estadoCatalogo = 'no-existe';
+          }
+          continue;
+        }
+
+        if (catalog.obsolete) {
+          omitidosObsoletas.push({
+            clave: calc.clave,
+            nombre: calc.nombre,
+          });
+          calc.estadoCatalogo = 'obsoleta';
+          continue;
+        }
+        calc.estadoCatalogo = 'ok';
+
         const nombreCatalogo = catalog.etiqueta ?? calc.nombre;
 
         const yaExiste = (calculosExistentes ?? []).some((c) =>
@@ -875,14 +865,10 @@ export class Calbaseinc implements OnInit {
         );
 
         if (yaExiste) {
-          this.alert.info(
-            `El componente "${nombreCatalogo}" ya está guardado para esta hoja.`,
-            'Cálculo ya guardado'
-          );
+          yaGuardados.push({ clave: calc.clave, nombre: nombreCatalogo });
           continue;
         }
 
-        // Regla: dofInf → dof=0, dof_inf=1; si no → dof real, dof_inf=0
         const dofInf = calc.dofInf === true;
         const dof = dofInf ? 0 : (calc.dof ?? 0);
 
@@ -901,8 +887,30 @@ export class Calbaseinc implements OnInit {
       }
 
       if (creados.length === 0) {
+        const partes: string[] = [];
+        if (yaGuardados.length > 0) {
+          partes.push(
+            `ya guardados: ${yaGuardados
+              .map((o) => `${o.clave} (${o.nombre})`)
+              .join(', ')}`
+          );
+        }
+        if (omitidosObsoletas.length > 0) {
+          partes.push(
+            `OBSOLETAS: ${omitidosObsoletas
+              .map((o) => `${o.clave} (${o.nombre})`)
+              .join(', ')}`
+          );
+        }
+        if (omitidosNoExisten.length > 0) {
+          partes.push(
+            `NO EXISTEN: ${omitidosNoExisten
+              .map((o) => `${o.clave} (${o.nombre})`)
+              .join(', ')}`
+          );
+        }
         this.alert.info(
-          'Todos los componentes ya estaban guardados.',
+          `No se crearon nuevos registros. ${partes.join(' | ')}.`,
           'Sin cambios'
         );
         return;
@@ -914,12 +922,40 @@ export class Calbaseinc implements OnInit {
         'Guardado'
       );
 
+      if (omitidosObsoletas.length > 0) {
+        const detalle = omitidosObsoletas
+          .map((o) => `${o.clave} (${o.nombre}) → OBSOLETA en catálogo`)
+          .join('; ');
+        this.alert.warning(
+          `Se omitieron ${omitidosObsoletas.length} componente(s) porque su incertidumbre está OBSOLETA: ${detalle}. ` +
+            `Los ${creados.length} restantes sí se guardaron.`,
+          'Incertidumbre obsoleta'
+        );
+      }
+
+      if (omitidosNoExisten.length > 0) {
+        const detalle = omitidosNoExisten
+          .map((o) => `${o.clave} (${o.nombre}) → NO EXISTE en catálogo`)
+          .join('; ');
+        this.alert.warning(
+          `Se omitieron ${omitidosNoExisten.length} componente(s) porque su clave NO EXISTE en el catálogo: ${detalle}.`,
+          'Incertidumbre inexistente'
+        );
+      }
+
       console.log('[calbaseinc] Guardado OK', {
         hoja: hojaId,
-        cal_uncertainty: creados,
+        creados,
+        omitidos_obsoletas: omitidosObsoletas,
+        omitidos_no_existen: omitidosNoExisten,
+        ya_guardados: yaGuardados,
       });
     } catch (e: any) {
-      if (e?.status === 409 || e?.error?.code === 'DUPLICATE_CALC_SET') {
+      if (
+        e?.status === 409 ||
+        e?.error?.code === 'DUPLICATE_CALC_SET' ||
+        e?.error?.code === 'ER_DUP_ENTRY'
+      ) {
         this.alert.info(
           'El cálculo ya está guardado para esta hoja.',
           'Cálculo ya guardado'
@@ -942,12 +978,21 @@ export class Calbaseinc implements OnInit {
 
   private obtenerIncertidumbrePorClave(
     clave: ClaveIncertidumbre
-  ): Promise<{ id: number; etiqueta?: string }> {
+  ): Promise<{ id: number; etiqueta?: string; obsolete: boolean }> {
     return new Promise((resolve, reject) => {
       this.incertidumbreService.obtenerPorClave(clave).subscribe({
         next: (res: any) => {
           if (res?.ok && res.data) {
-            const data = res.data;
+            const data = Array.isArray(res.data) ? res.data[0] : res.data;
+            if (data?.id == null) {
+              const err: any = new Error(
+                `Incertidumbre "${clave}" no encontrada.`
+              );
+              err.code = res?.code ?? 'NOT_FOUND';
+              err.obsolete = Boolean(res?.obsolete);
+              reject(err);
+              return;
+            }
             const etiqueta = (
               data.nombre ??
               data.name ??
@@ -962,48 +1007,84 @@ export class Calbaseinc implements OnInit {
             resolve({
               id: Number(data.id),
               etiqueta: etiqueta || undefined,
+              obsolete:
+                data.obsolete === true ||
+                data.obsolete === 1 ||
+                data.obsolete === '1' ||
+                data.obsolete === 'true',
             });
           } else {
-            reject(new Error(`Incertidumbre "${clave}" no encontrada.`));
+            const err: any = new Error(
+              `Incertidumbre "${clave}" no encontrada.`
+            );
+            err.code = res?.code ?? 'NOT_FOUND';
+            err.obsolete = Boolean(res?.obsolete);
+            reject(err);
           }
         },
-        error: (err) => {
-          reject(
-            new Error(
-              `Error consultando incertidumbre "${clave}": ${
-                err?.message ?? 'error'
-              }`
-            )
+        error: (err: any) => {
+          const wrapped: any = new Error(
+            `Error consultando incertidumbre "${clave}": ${
+              err?.error?.message ?? err?.message ?? 'error'
+            }`
           );
+          wrapped.code = err?.error?.code ?? err?.code ?? 'NOT_FOUND';
+          wrapped.obsolete = Boolean(err?.error?.obsolete);
+          wrapped.status = err?.status ?? 0;
+          reject(wrapped);
         },
       });
     });
   }
 
   private async obtenerEtiquetasCatalogo(): Promise<
-    Record<ClaveIncertidumbre, string>
+    Record<
+      ClaveIncertidumbre,
+      { etiqueta: string; estado: 'ok' | 'obsoleta' | 'no-existe' }
+    >
   > {
-    const defaults: Record<ClaveIncertidumbre, string> = {
-      U1: 'Incertidumbre importada',
-      U2: 'Estabilidad',
-      U3: 'Sesgo',
-      U4: 'Deriva',
-    } as Record<ClaveIncertidumbre, string>;
+    const defaults: Record<
+      ClaveIncertidumbre,
+      { etiqueta: string; estado: 'ok' | 'obsoleta' | 'no-existe' }
+    > = {
+      U1: { etiqueta: 'Incertidumbre importada', estado: 'ok' },
+      U2: { etiqueta: 'Estabilidad', estado: 'obsoleta' }, // ← siempre obsoleta
+      U3: { etiqueta: 'Sesgo', estado: 'ok' },
+      U4: { etiqueta: 'Deriva', estado: 'ok' },
+    };
 
-    const claves = Object.keys(defaults) as ClaveIncertidumbre[];
-    const etiquetas: Record<ClaveIncertidumbre, string> = { ...defaults };
+    // Solo consultamos U1, U3, U4 (U2 está forzada como obsoleta)
+    const clavesConsultar: ClaveIncertidumbre[] = ['U1', 'U3', 'U4'];
+    const etiquetas = { ...defaults };
 
     await Promise.all(
-      claves.map(async (clave) => {
+      clavesConsultar.map(async (clave) => {
         try {
           const catalog = await this.obtenerIncertidumbrePorClave(clave);
-          if (catalog.etiqueta) {
-            etiquetas[clave] = catalog.etiqueta;
+          if (catalog.obsolete) {
+            etiquetas[clave] = {
+              etiqueta: catalog.etiqueta ?? defaults[clave].etiqueta,
+              estado: 'obsoleta',
+            };
+            console.warn(
+              `[calbaseinc] Incertidumbre "${clave}" está OBSOLETA en catálogo.`
+            );
+          } else {
+            etiquetas[clave] = {
+              etiqueta: catalog.etiqueta ?? defaults[clave].etiqueta,
+              estado: 'ok',
+            };
           }
-        } catch (e) {
+        } catch (e: any) {
+          const esObsoleta = Boolean(e?.obsolete);
+          etiquetas[clave] = {
+            etiqueta: defaults[clave].etiqueta,
+            estado: esObsoleta ? 'obsoleta' : 'no-existe',
+          };
           console.warn(
-            `[calbaseinc] No se pudo obtener etiqueta de BD para ${clave}, usando respaldo.`,
-            e
+            `[calbaseinc] No se pudo obtener etiqueta de BD para ${clave} (${
+              esObsoleta ? 'OBSOLETA' : 'NO EXISTE'
+            }), usando respaldo.`
           );
         }
       })
@@ -1021,6 +1102,7 @@ export class Calbaseinc implements OnInit {
     }
     return n.toExponential(4);
   }
+
   exportarExcel(): void {
     if (!this.resultado || !this.hojaSeleccionada) {
       this.alert.warning('No hay resultado para exportar.', 'Sin datos');
@@ -1037,7 +1119,6 @@ export class Calbaseinc implements OnInit {
 
     const h = this.hojaSeleccionada;
 
-    // ── Encabezado general ──
     row(['Hoja de datos']);
     row(['Hoja ID', h.hojaId]);
     row(['Equipo', this.selectedEquipmentId]);
@@ -1046,7 +1127,6 @@ export class Calbaseinc implements OnInit {
     row(['Creado por', h.creadoPor]);
     lineas.push('');
 
-    // ── Certificados con diferencias ──
     const certs = this.certificadosOrdenados;
     row([
       'Certificado',
@@ -1070,7 +1150,6 @@ export class Calbaseinc implements OnInit {
     });
     lineas.push('');
 
-    // ── Errores e incertidumbres por certificado ──
     row(['Detalle de errores e incertidumbres por certificado']);
     row(['Certificado', 'Tabla ID', 'Fecha cal.', 'Fila', 'Error', 'Incertidumbre']);
     for (const t of h.tablas) {
@@ -1090,7 +1169,6 @@ export class Calbaseinc implements OnInit {
     }
     lineas.push('');
 
-    // ── Resultados U1–U4 ──
     row(['Resultados de incertidumbre']);
     row(['Clave', 'Componente', 'Descripción', 'u', 'gl', 'dof_inf', 'Estado']);
     for (const c of this.calculos) {
@@ -1105,7 +1183,6 @@ export class Calbaseinc implements OnInit {
       ]);
     }
 
-    // ── Descarga ──
     const csv = '\uFEFF' + lineas.join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -1161,28 +1238,43 @@ export class Calbaseinc implements OnInit {
     });
   }
 
-  private obtenerUnidadColumna(tabla: any, key: 'error' | 'incertidumbre'): string | null {
+  private obtenerUnidadColumna(
+    tabla: any,
+    key: 'error' | 'incertidumbre'
+  ): string | null {
     const cols = Array.isArray(tabla?.columns) ? tabla.columns : [];
-    const col = cols.find((c: any) => String(c?.key ?? '').trim().toLowerCase() === key);
+    const col = cols.find(
+      (c: any) => String(c?.key ?? '').trim().toLowerCase() === key
+    );
     const unit = typeof col?.unit === 'string' ? col.unit.trim() : '';
     return unit || null;
   }
 
-  private validarMismaUnidad(unidades: Array<string | null>, contexto: string): string {
+  private validarMismaUnidad(
+    unidades: Array<string | null>,
+    contexto: string
+  ): string {
     const limpias = unidades.filter((u): u is string => Boolean(u && u.trim()));
     if (limpias.length === 0) {
-      throw new Error(`No se encontró unidad definida en columns para ${contexto}.`);
+      throw new Error(
+        `No se encontró unidad definida en columns para ${contexto}.`
+      );
     }
 
-    // Comparación exacta respetando kV vs V vs mV; ajusta si necesitas equivalencias
     const primera = limpias[0];
     const distintas = limpias.filter((u) => u !== primera);
     if (distintas.length > 0) {
       const todas = Array.from(new Set(limpias)).join(', ');
-      throw new Error(`Unidades incompatibles en ${contexto}: ${todas}. Deben coincidir.`);
+      throw new Error(
+        `Unidades incompatibles en ${contexto}: ${todas}. Deben coincidir.`
+      );
     }
-    this.unit_val = limpias[0]
+    this.unit_val = limpias[0];
     return primera;
+  }
+
+  fmtSig2(n: number | null | undefined): string {
+        return fmtSig2(n);
   }
 
   get totalCalculos(): number {

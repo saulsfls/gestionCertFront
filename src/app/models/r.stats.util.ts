@@ -1,4 +1,48 @@
 /** Resultado de una regresión lineal simple (equivalente a lm(y ~ x) en R). */
+/**
+ * Formatea una incertidumbre a exactamente 2 cifras significativas.
+ * - Mantiene ceros significativos (ej. 0.25 -> "0.25", 1.2 -> "1.2", 0.004 -> "0.0040").
+ * - Usa notación científica en extremos muy pequeños o grandes (opcional).
+ */
+export function fmtSig2(
+  value: number | null | undefined,
+  options: {
+    scientificThresholdLow?: number;
+    scientificThresholdHigh?: number;
+    locale?: string;
+  } = {}
+): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  if (value === 0) return '0.0';
+
+  const {
+    scientificThresholdLow = 1e-4,
+    scientificThresholdHigh = 1e6,
+    locale = 'es-MX',
+  } = options;
+
+  const abs = Math.abs(value);
+  const exp = Math.floor(Math.log10(abs));
+
+  // Redondear a 2 cifras significativas en escala decimal
+  const factor = Math.pow(10, 1 - exp);
+  const roundedAbs = Math.round(abs * factor) / factor;
+  const rounded = value < 0 ? -roundedAbs : roundedAbs;
+
+  // Recalcular exponente por si el redondeo saltó de 9.9 -> 10
+  const finalExp = Math.floor(Math.log10(Math.abs(rounded)));
+
+  if (abs < scientificThresholdLow || abs >= scientificThresholdHigh) {
+    return rounded.toExponential(1); // 1 decimal + 1 entero = 2 cifras significativas
+  }
+
+  const decimals = Math.max(0, 1 - finalExp);
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(rounded);
+}
+
 export interface LmResult {
   intercept: number;   // coeficiente a (ordenada al origen)
   slope: number;       // coeficiente b (pendiente)

@@ -209,8 +209,8 @@
               <th style="width: 70px;">Clave</th>
               <th>Componente</th>
               <th>Descripción</th>
-              <th class="text-end">u (incertidumbre)</th>
-              <th class="text-end">gl (dof)</th>
+              <th class="text-end">u (uncertainty)</th>
+              <th class="text-end">dof (Grados de linertad)</th>
               <th class="text-center">Estado</th>
             </tr>
           </thead>
@@ -223,7 +223,7 @@
               <td class="fw-semibold">{{ c.nombre }}</td>
               <td class="text-muted">{{ c.descripcion }}</td>
               <td class="text-end fw-bold">
-                {{ c.disponible ? fmt4(c.uncertainty) : '—' }}
+                {{ c.disponible ? fmtSig2(c.uncertainty) : '—' }}
               </td>
               <td class="text-end">
                 <ng-container *ngIf="c.disponible; else noDof">

@@ -1,3 +1,5 @@
+// archivo: src/app/.../confpresupuesto.ts (el path que ya tengas)
+
 import {
   ChangeDetectorRef,
   Component,
@@ -19,14 +21,14 @@ import {
   PresupuestodbService,
   Budget,
   CrearBudgetBody,
+  BudgetConflictDetail,
+  normalizarErrorBudget,
 } from '../../../services/database/result/presupuestodb.service';
-import {
-  CalpresupuestodbService,
-} from '../../../services/database/result/calpresupuestodb.service';
 import {
   CombinadaOutput,
 } from '../../../models/inc.cal.models';
 import { DataSheet } from '../../../models/hojadatos.models';
+import { fmtSig2 } from '../../../models/r.stats.util';
 
 // ── Tipos locales ──
 interface EquipoOpcion {
@@ -76,8 +78,11 @@ export class Confpresupuesto implements OnInit {
   private readonly incCal = inject(IncCalService);
   private readonly incaldb = inject(IncaldbService);
   private readonly budgetdb = inject(PresupuestodbService);
-  private readonly calBudgetdb = inject(CalpresupuestodbService);
   private readonly cdr = inject(ChangeDetectorRef);
+
+  // ── Constantes de normalización de dof ──
+  private readonly DOF_INF_UMBRAL = 1e6;
+  private readonly MAX_DOF_SEGURO = 999999999;
 
   // ── Filtros ──
   equipmentIds: EquipoOpcion[] = [];
@@ -297,16 +302,41 @@ export class Confpresupuesto implements OnInit {
   }
 
   // ── Selección de componentes ──
-  toggleSeleccion(calc: CalculoSeleccionable): void {
-    calc.seleccionado = !calc.seleccionado;
-    this.resultadoCombinado = null;
-    this.mostrarResultado = false;
-    this.guardadoExitoso = false;
-    this.cdr.detectChanges();
+  toggleSeleccion(item: CalculoSeleccionable): void {
+    if (this.esObsoleta(item)) {
+      item.seleccionado = false;
+      this.alert.warning(
+        'Esta incertidumbre está marcada como obsoleta y no puede seleccionarse.',
+        'No disponible'
+      );
+      return;
+    }
+
+    item.seleccionado = !item.seleccionado;
+  }
+
+  private limpiarObsoletosDeSeleccion(): void {
+    for (const c of this.calculosFiltrados || []) {
+      if (this.esObsoleta(c)) {
+        c.seleccionado = false;
+      }
+    }
+
+    if (Array.isArray((this as any).calculos)) {
+      for (const c of (this as any).calculos) {
+        if (this.esObsoleta(c)) {
+          c.seleccionado = false;
+        }
+      }
+    }
   }
 
   seleccionarTodos(): void {
-    for (const c of this.calculosFiltrados) c.seleccionado = true;
+    for (const c of this.calculosFiltrados) {
+      if (!this.esObsoleta(c)) {
+        c.seleccionado = true;
+      }
+    }
     this.cdr.detectChanges();
   }
 
@@ -323,14 +353,40 @@ export class Confpresupuesto implements OnInit {
     return this.seleccionados.length;
   }
 
+  // Helpers de validación de selección
+  esObsoleta(item: { obsolete?: boolean | number | null } | null | undefined): boolean {
+    return Boolean(item?.obsolete);
+  }
+
+  get seleccionadosVigentes() {
+    return (this.seleccionados || []).filter((c) => !this.esObsoleta(c));
+  }
+
+  get hayObsoletosSeleccionados(): boolean {
+    return (this.seleccionados || []).some((c) => this.esObsoleta(c));
+  }
+
+  get hayFuentesDuplicadas(): boolean {
+    const vigentes = this.seleccionadosVigentes;
+    const vistos = new Set<number>();
+
+    for (const c of vigentes) {
+      const uId = Number(c?.u_id);
+      if (!Number.isFinite(uId) || uId <= 0) continue;
+      if (vistos.has(uId)) return true;
+      vistos.add(uId);
+    }
+    return false;
+  }
+
   get puedeCalcular(): boolean {
+    const vigentes = this.seleccionadosVigentes;
     return (
-      !!this.selectedEquipmentId &&
-      !!this.selectedPt &&
-      !!this.selectedUnit &&
-      this.totalSeleccionados > 0 &&
       !this.calculando &&
-      !this.guardando
+      !this.guardando &&
+      vigentes.length > 0 &&
+      !this.hayObsoletosSeleccionados &&
+      !this.hayFuentesDuplicadas
     );
   }
 
@@ -339,6 +395,8 @@ export class Confpresupuesto implements OnInit {
       this.mostrarResultado &&
       this.resultadoCombinado != null &&
       this.totalSeleccionados > 0 &&
+      !this.hayObsoletosSeleccionados &&
+      !this.hayFuentesDuplicadas &&
       !this.guardando &&
       !this.guardadoExitoso
     );
@@ -346,11 +404,33 @@ export class Confpresupuesto implements OnInit {
 
   // ── Cálculo combinado ──
   calcular(): void {
-    const seleccion = this.seleccionados;
-    if (seleccion.length === 0) {
-      this.alert.warning('Selecciona al menos un componente.', 'Sin selección');
+    if (this.hayObsoletosSeleccionados) {
+      this.limpiarObsoletosDeSeleccion();
+      this.cdr.detectChanges();
+      this.alert.warning(
+        'Se excluyeron incertidumbres obsoletas de la selección. Solo se pueden calcular componentes vigentes.',
+        'Componentes obsoletos'
+      );
       return;
     }
+
+    if (this.hayFuentesDuplicadas) {
+      this.alert.warning(
+        'No puedes seleccionar más de un cálculo con la misma fuente de incertidumbre (u_id).',
+        'Fuente duplicada'
+      );
+      return;
+    }
+
+    if (!this.puedeCalcular) {
+      this.alert.warning(
+        'Selecciona al menos un componente vigente para calcular.',
+        'Sin selección'
+      );
+      return;
+    }
+
+    const seleccion = this.seleccionadosVigentes;
 
     this.calculando = true;
     this.cdr.detectChanges();
@@ -359,12 +439,29 @@ export class Confpresupuesto implements OnInit {
       const componentes = seleccion.map((c) => ({
         uncertainty: c.uncertainty,
         dof: c.dof,
-        dof_inf: c.dof_inf,
+        dof_inf: Boolean(c.dof_inf),
       }));
 
-      this.resultadoCombinado = this.incCal.calcularIncertidumbreCombinada({
+      const resultado = this.incCal.calcularIncertidumbreCombinada({
         componentes,
       });
+
+      // Validación de finitud antes de aceptar el resultado
+      const uComb = Number(resultado?.uncertaintyCombinada);
+      const uExp = Number(resultado?.uncertaintyExpandida);
+
+      if (!Number.isFinite(uComb) || !Number.isFinite(uExp)) {
+        throw new Error(
+          'El cálculo combinado produjo valores no finitos. Revisa las incertidumbres y grados de libertad.'
+        );
+      }
+      if (uComb < 0 || uExp < 0) {
+        throw new Error(
+          'El cálculo combinado produjo valores negativos, lo cual no es válido.'
+        );
+      }
+
+      this.resultadoCombinado = resultado;
 
       this.mostrarResultado = true;
       this.guardadoExitoso = false;
@@ -385,32 +482,95 @@ export class Confpresupuesto implements OnInit {
     }
   }
 
-  // ── Guardar presupuesto ──
   async guardar(): Promise<void> {
-    if (!this.resultadoCombinado || this.seleccionados.length === 0) {
+    if (!this.resultadoCombinado || this.seleccionadosVigentes.length === 0) {
       this.alert.warning('No hay resultado para guardar.', 'Sin datos');
       return;
     }
-    if (this.guardando || this.guardadoExitoso) return;
+    if (this.hayObsoletosSeleccionados) {
+      this.limpiarObsoletosDeSeleccion();
+      this.cdr.detectChanges();
+      this.alert.warning(
+        'No se puede guardar un presupuesto con incertidumbres obsoletas.',
+        'Componentes obsoletos'
+      );
+      return;
+    }
+    if (this.hayFuentesDuplicadas) {
+      this.alert.warning(
+        'No se puede guardar: hay cálculos con la misma fuente de incertidumbre (u_id).',
+        'Fuente duplicada'
+      );
+      return;
+    }
+    if (this.guardando || this.guardadoExitoso || !this.puedeGuardar) return;
 
     this.guardando = true;
     this.cdr.detectChanges();
 
     try {
-      const calcIds = this.seleccionados.map((c) => c.id);
+      const seleccion = this.seleccionadosVigentes;
+      const calcIds = seleccion.map((c) => c.id);
 
+      // ── Unidad ──
+      const unidadRaw = seleccion.find((c) => c.unit)?.unit ?? '';
+      const unit = String(unidadRaw).trim().slice(0, 10);
+
+      if (!unit) {
+        throw new Error('No se pudo determinar la unidad (unit) del presupuesto.');
+      }
+
+      // ── Normalización de dof para decimal(20,10) ──
+      const resultadoAny = this.resultadoCombinado as unknown as Record<string, unknown>;
+      const dofBruto = Number(this.resultadoCombinado.dofEfectivos);
+      const flagInfinito = Boolean(resultadoAny['dofInf'] ?? resultadoAny['dof_inf']);
+
+      let dofInf = false;
+      let dof = 0;
+
+      if (
+        flagInfinito ||
+        !Number.isFinite(dofBruto) ||
+        dofBruto >= this.DOF_INF_UMBRAL
+      ) {
+        dofInf = true;
+        dof = 0;
+      } else if (Number.isNaN(dofBruto) || dofBruto < 0) {
+        dofInf = false;
+        dof = 0;
+      } else if (dofBruto > this.MAX_DOF_SEGURO) {
+        console.warn(
+          `[confpresupuesto] dof truncado a valor seguro: ${dofBruto} -> ${this.MAX_DOF_SEGURO}`
+        );
+        dofInf = false;
+        dof = this.MAX_DOF_SEGURO;
+      } else {
+        dofInf = false;
+        dof = Math.floor(dofBruto);
+      }
+
+      // ── Validación final: asegurar que dof cabe en decimal(20,10) ──
+      const dofFinal = Math.min(Math.max(0, Math.floor(dof)), this.MAX_DOF_SEGURO);
+      if (dofFinal !== dof) {
+        console.warn(`[confpresupuesto] dof ajustado: ${dof} -> ${dofFinal}`);
+        dof = dofFinal;
+      }
+
+      // ── Construir body ──
       const body: CrearBudgetBody = {
-        equipment_id: this.selectedEquipmentId,
-        pt: this.selectedPt,
+        equipment_id: String(this.selectedEquipmentId ?? '').trim(),
+        pt: String(this.selectedPt ?? '').trim(),
         u_comb: this.resultadoCombinado.uncertaintyCombinada,
         u_exp: this.resultadoCombinado.uncertaintyExpandida,
-        dof: this.resultadoCombinado.dofEfectivos,
+        dof_inf: dofInf,
+        dof,
+        unit,
         cof_exp: this.resultadoCombinado.coefExpansion,
         calc_ids: calcIds,
-        calculated_by: 'system',
         obsolete: false,
       };
 
+      // ── Enviar al backend ──
       const res = await new Promise<Budget>((resolve, reject) => {
         this.budgetdb.crearBudgetConCalculos(body).subscribe({
           next: (r) => {
@@ -432,18 +592,107 @@ export class Confpresupuesto implements OnInit {
       console.log('[confpresupuesto] Guardado OK', {
         budget: res,
         calc_ids: calcIds,
+        dof_inf_enviado: dofInf ? 1 : 0,
+        dof_enviado: dof,
       });
     } catch (e: any) {
       console.error('[confpresupuesto] Error al guardar', e);
-      const detalle =
-        e?.error?.message ||
-        e?.error?.error ||
-        e?.message ||
-        'No se pudo guardar el presupuesto.';
-      this.alert.error(detalle, 'Error al guardar');
+      await this.manejarErrorGuardado(e);
     } finally {
       this.guardando = false;
       this.cdr.detectChanges();
+    }
+  }
+
+  /**
+   * Traduce los errores del backend a mensajes accionables para el usuario,
+   * aprovechando code / detalles / existingBudgetId.
+   */
+  private async manejarErrorGuardado(err: unknown): Promise<void> {
+    const info = normalizarErrorBudget(err);
+
+    switch (info.code) {
+      case 'DUPLICATE_BUDGET_SET': {
+        const id = info.existingBudgetId;
+        const msg = id != null
+          ? `Ya existe el presupuesto #${id} con exactamente el mismo conjunto de cálculos.`
+          : 'Ya existe un presupuesto vigente con exactamente el mismo conjunto de cálculos.';
+        this.alert.warning(msg, 'Presupuesto duplicado');
+        return;
+      }
+
+      case 'DUPLICATE_UNCERTAINTY_SOURCE': {
+        const detalles = info.detalles as BudgetConflictDetail[];
+        const partes = (detalles ?? [])
+          .filter((d) => d && d.u_id != null)
+          .map(
+            (d) =>
+              `u_id=${d.u_id} (calc #${d.calc_id} vs #${d.conflicto_con})`
+          );
+        const detalle = partes.length
+          ? ` Conflictos: ${partes.join(', ')}.`
+          : '';
+        this.alert.warning(
+          `No se pudo guardar: hay cálculos duplicados por fuente de incertidumbre.${detalle}`,
+          'Fuente duplicada'
+        );
+        return;
+      }
+
+      case 'OBSOLETE_UNCERTAINTY': {
+        this.alert.warning(
+          'Uno o más cálculos seleccionados fueron marcados como obsoletos. Se recargará la lista para actualizar la selección.',
+          'Cálculo obsoleto'
+        );
+        await this.recargarCalculosTrasConflicto();
+        return;
+      }
+
+      case 'FK_NOT_FOUND': {
+        this.alert.error(
+          info.message ||
+            'Uno de los cálculos seleccionados ya no existe. Se recargará la lista.',
+          'Cálculo no encontrado'
+        );
+        await this.recargarCalculosTrasConflicto();
+        return;
+      }
+
+      case 'INVALID_BUDGET':
+      case 'INVALID_CAL_BUDGET': {
+        const detalle = (info.detalles as string[] | undefined)?.length
+          ? ` (${(info.detalles as string[]).join(' | ')})`
+          : '';
+        this.alert.error(
+          `${info.message || 'Datos inválidos para guardar el presupuesto.'}${detalle}`,
+          'Datos inválidos'
+        );
+        return;
+      }
+
+      default: {
+        // Fallback: mostrar el mensaje que venga del backend
+        this.alert.error(
+          info.message || 'No se pudo guardar el presupuesto.',
+          'Error al guardar'
+        );
+      }
+    }
+  }
+
+  /**
+   * Recarga la lista de cálculos del equipo/PT actual y limpia la selección
+   * para que el usuario vuelva a elegir con datos frescos.
+   */
+  private async recargarCalculosTrasConflicto(): Promise<void> {
+    this.resultadoCombinado = null;
+    this.mostrarResultado = false;
+    this.guardadoExitoso = false;
+    this.budgetGuardado = null;
+    this.cdr.detectChanges();
+
+    if (this.selectedEquipmentId && this.selectedPt) {
+      await this.cargarCalculos();
     }
   }
 
@@ -461,6 +710,12 @@ export class Confpresupuesto implements OnInit {
     if (n == null || !Number.isFinite(n)) return '—';
     return n.toFixed(0);
   }
+
+  // Dentro de la clase Confpresupuesto
+  fmtSig2(n: number | null | undefined): string {
+    return fmtSig2(n);
+  }
+
 
   formatearFecha(valor: unknown): string {
     if (!valor) return '—';

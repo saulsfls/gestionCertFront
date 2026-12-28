@@ -137,8 +137,8 @@
               <th>Componente</th>
               <th>Tipo</th>
               <th>Unidad</th>
-              <th class="text-end">u (incertidumbre)</th>
-              <th class="text-end">gl (dof)</th>
+              <th class="text-end">u (uncertainty)</th>
+              <th class="text-end">gl (Grados de libertad)</th>
               <th>Creado</th>
             </tr>
           </thead>
@@ -159,7 +159,7 @@
               <td class="fw-semibold">{{ c.u_name || '—' }}</td>
               <td class="text-muted">{{ c.u_type || '—' }}</td>
               <td>{{ c.unit || '—' }}</td>
-              <td class="text-end fw-bold">{{ fmt4(c.uncertainty) }}</td>
+              <td class="text-end fw-bold">{{ fmtSig2(c.uncertainty) }}</td>
               <td class="text-end">
                 <span *ngIf="c.dof_inf" class="fst-italic">∞</span>
                 <ng-container *ngIf="!c.dof_inf">{{ fmt4(c.dof) }}</ng-container>
@@ -261,7 +261,7 @@
       </div>
       <div class="tarjeta destacada">
         <span class="label">U expandida (K=2)</span>
-        <span class="valor">{{ fmt4(resultadoCombinado.uncertaintyExpandidaK2) }}</span>
+        <span class="valor">{{ fmtSig2(resultadoCombinado.uncertaintyExpandidaK2) }}</span>
       </div>
     </div>
 

@@ -301,7 +301,7 @@
                     <i class="bi bi-infinity"></i> ∞
                   </span>
                 </td>
-                <td class="text-end fw-bold">{{ fmt4(c.uncertainty) }}</td>
+                <td class="text-end fw-bold">{{ fmtSig2(c.uncertainty) }}</td>
                 <td class="text-end">
                   <span *ngIf="!c.dofInf">{{ fmt4(c.dof) }}</span>
                   <span *ngIf="c.dofInf" class="text-muted">∞</span>

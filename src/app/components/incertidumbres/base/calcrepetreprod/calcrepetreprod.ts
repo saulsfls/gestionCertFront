@@ -18,6 +18,7 @@ import {
 import { IncertidumbreService } from '../../../../services/database/home/incertidumbre.service';
 import { DataSheet } from '../../../../models/hojadatos.models';
 import { UncertaintyOutput } from '../../../../models/inc.cal.models';
+import { fmtSig2 } from '../../../../models/r.stats.util';
 
 // ── Tipos locales ──
 interface DataTableRaw {
@@ -1249,7 +1250,10 @@ export class Calcrepetreprod implements OnInit {
 
     try {
       // ── Catálogos necesarios ──
-      const catalogoMap: Record<string, { id: number }> = {};
+      const catalogoMap: Record<
+        string,
+        { id: number; obsolete: boolean; clave: string; name?: string }
+      > = {};
       const clavesNecesarias = new Set<string>();
 
       for (const c of seleccionados) {
@@ -1266,6 +1270,52 @@ export class Calcrepetreprod implements OnInit {
         catalogoMap[clave] = await this.obtenerIncertidumbrePorClave(clave);
       }
 
+      // ── Filtrar seleccionados cuya incertidumbre (u_id) esté obsoleta ──
+      const omitidosPorObsoleta: Array<{
+        key: string;
+        label: string;
+        clave: string;
+        nombre?: string;
+      }> = [];
+
+      const seleccionadosValidos: CalculoSeleccionable[] = [];
+
+      for (const c of seleccionados) {
+        let clave: string;
+        if (c.key === 'repAbs' || c.key === 'repPct') {
+          clave = this.CLAVE_REPETIBILIDAD;
+        } else if (c.key === 'reprodAbs' || c.key === 'reprodPct') {
+          clave = this.CLAVE_REPRODUCIBILIDAD;
+        } else if (c.key === 'resolucionAbs' || c.key === 'resolucionPct') {
+          clave = this.CLAVE_RESOLUCION;
+        } else {
+          throw new Error(`Clave de cálculo no soportada: ${c.key}`);
+        }
+
+        const cat = catalogoMap[clave];
+        if (cat?.obsolete) {
+          omitidosPorObsoleta.push({
+            key: c.key,
+            label: c.label,
+            clave: cat.clave ?? clave,
+            nombre: cat.name,
+          });
+          continue;
+        }
+        seleccionadosValidos.push(c);
+      }
+
+      if (seleccionadosValidos.length === 0) {
+        const detalle = omitidosPorObsoleta
+          .map((o) => `${o.clave}${o.nombre ? ` (${o.nombre})` : ''}`)
+          .join(', ');
+        this.alert.warning(
+          `No se guardó ningún cálculo: todas las incertidumbres seleccionadas están marcadas como obsoletas en el catálogo [${detalle}].`,
+          'Incertidumbre obsoleta'
+        );
+        return;
+      }
+
       // ── Hojas usadas ──
       const hojasUsadas = new Set<number>();
       this.tablas.forEach((t, i) => {
@@ -1276,17 +1326,15 @@ export class Calcrepetreprod implements OnInit {
       });
 
       if (hojasUsadas.size === 0) {
-        throw new Error(
-          'No hay hojas seleccionadas para vincular el resultado.'
-        );
+        throw new Error('No hay hojas seleccionadas para vincular el resultado.');
       }
 
       const dataSheetIds = Array.from(hojasUsadas).sort((a, b) => a - b);
 
-      // ── Crear registros ──
+      // ── Crear registros (solo los no obsoletos) ──
       const creados: CalUncertainty[] = [];
       try {
-        for (const c of seleccionados) {
+        for (const c of seleccionadosValidos) {
           let u_id: number;
           if (c.key === 'repAbs' || c.key === 'repPct') {
             u_id = catalogoMap[this.CLAVE_REPETIBILIDAD].id;
@@ -1321,27 +1369,47 @@ export class Calcrepetreprod implements OnInit {
 
       this.guardadoExitoso = true;
 
+      // ── Mensaje de éxito con detalle de lo guardado ──
+      const resumenGuardados = seleccionadosValidos
+        .map(
+          (c) =>
+            `${c.label} (u=${c.uncertainty.toExponential(3)}${
+              c.dofInf ? ', dof=∞' : `, dof=${c.dof}`
+            })`
+        )
+        .join('; ');
+
       this.alert.success(
-        `Guardados ${creados.length} cálculo(s): ` +
-          seleccionados
-            .map(
-              (c) =>
-                `${c.label} (u=${c.uncertainty.toExponential(3)}${c.dofInf ? ', dof=∞' : `, dof=${c.dof}`})`
-            )
-            .join('; ') +
-          '.',
+        `Guardados ${creados.length} cálculo(s): ${resumenGuardados}.`,
         'Guardado'
       );
 
+      // ── Warning si se omitieron cálculos por incertidumbre obsoleta ──
+      if (omitidosPorObsoleta.length > 0) {
+        const detalle = omitidosPorObsoleta
+          .map(
+            (o) =>
+              `${o.label} → catálogo ${o.clave}${o.nombre ? ` (${o.nombre})` : ''} marcado como OBSOLETO`
+          )
+          .join('; ');
+
+        this.alert.warning(
+          `Se omitieron ${omitidosPorObsoleta.length} cálculo(s) porque su incertidumbre está marcada como obsoleta en el catálogo: ${detalle}. ` +
+            `Los ${creados.length} cálculo(s) restantes sí se guardaron.`,
+          'Incertidumbre obsoleta'
+        );
+      }
+
       console.log('[calcrepetreprod] Guardado OK', {
         hojas: dataSheetIds,
-        seleccionados: seleccionados.map((c) => ({
+        guardados: seleccionadosValidos.map((c) => ({
           key: c.key,
           label: c.label,
           u: c.uncertainty,
           dof: c.dof,
           dof_inf: c.dofInf,
         })),
+        omitidos_por_obsoleta: omitidosPorObsoleta,
         cal_uncertainty: creados,
       });
     } catch (e: any) {
@@ -1387,12 +1455,23 @@ export class Calcrepetreprod implements OnInit {
     return `${item.clave} · ${item.name} (${partes.join(' · ')})`;
   }
 
-  private obtenerIncertidumbrePorClave(clave: string): Promise<{ id: number }> {
+  private obtenerIncertidumbrePorClave(
+    clave: string
+  ): Promise<{ id: number; obsolete: boolean; clave: string; name?: string }> {
     return new Promise((resolve, reject) => {
       this.incertidumbreService.obtenerPorClave(clave).subscribe({
         next: (res) => {
-          if (res?.ok && res.data) resolve({ id: Number(res.data.id) });
-          else reject(new Error(`Incertidumbre "${clave}" no encontrada.`));
+          if (res?.ok && res.data) {
+            const d: any = res.data;
+            resolve({
+              id: Number(d.id),
+              obsolete: Boolean(d.obsolete),
+              clave: String(d.clave ?? clave),
+              name: d.name ? String(d.name) : undefined,
+            });
+          } else {
+            reject(new Error(`Incertidumbre "${clave}" no encontrada.`));
+          }
         },
         error: (err) => {
           reject(
@@ -1580,6 +1659,10 @@ export class Calcrepetreprod implements OnInit {
       return n.toFixed(4).replace(/\.?0+$/, '');
     }
     return n.toExponential(4);
+  }
+
+  fmtSig2(n: number | null | undefined): string {
+      return fmtSig2(n);
   }
 
   filasParaTabla(r: ResultadoCalculo): number[] {

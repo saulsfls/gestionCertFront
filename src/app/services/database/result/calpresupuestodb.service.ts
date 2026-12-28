@@ -1,10 +1,25 @@
-// archivo: src/app/services/calpresupuestodb.service.ts
+// archivo: src/app/services/database/result/calpresupuestodb.service.ts
 
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { environment } from '../../../../environment/environment';
 
 /** Tipos base ─────────────────────────────────────────────── */
+
+export type CalBudgetErrorCode =
+  | 'INVALID_CAL_BUDGET'
+  | 'FK_NOT_FOUND'
+  | 'OBSOLETE_BUDGET'
+  | 'OBSOLETE_UNCERTAINTY'
+  | 'DUPLICATE_BUDGET_SET'
+  | 'DUPLICATE_UNCERTAINTY_SOURCE';
+
+export interface CalBudgetConflictDetail {
+  u_id: number;
+  calc_id: number;
+  conflicto_con: number;
+}
 
 export interface CalBudgetVinculo {
   budget_id: number;
@@ -13,7 +28,9 @@ export interface CalBudgetVinculo {
   pt?: string;
   u_comb?: number;
   u_exp?: number;
+  budget_dof_inf?: boolean;
   budget_dof?: number;
+  budget_unit?: string;
   cof_exp?: number;
   budget_obsolete?: boolean;
   u_id?: number | null;
@@ -78,6 +95,70 @@ export interface ApiItemResponse<T> {
   data: T;
 }
 
+export interface ApiErrorResponse {
+  ok: false;
+  code?: CalBudgetErrorCode | string;
+  message?: string;
+  detalles?: string[] | CalBudgetConflictDetail[];
+  existingBudgetId?: number | null;
+}
+
+/** Error normalizado para manejo en componentes ───────────── */
+
+export interface CalBudgetErrorNormalizado {
+  status: number;
+  code: CalBudgetErrorCode | string | null;
+  message: string;
+  detalles: Array<string | CalBudgetConflictDetail>;
+  existingBudgetId: number | null;
+  raw: unknown;
+}
+
+/**
+ * Convierte un HttpErrorResponse (o cualquier error) en una estructura
+ * predecible para el componente, extrayendo code / detalles / existingBudgetId
+ * que el backend devuelve en el cuerpo de la respuesta.
+ */
+export function normalizarErrorCalBudget(err: unknown): CalBudgetErrorNormalizado {
+  const httpErr = err as HttpErrorResponse | undefined;
+  const status = httpErr?.status ?? 0;
+
+  const body = (httpErr?.error ?? {}) as Partial<ApiErrorResponse> & {
+    error?: string;
+    detail?: string;
+  };
+
+  const code =
+    (body.code as string | undefined) ??
+    (typeof (err as any)?.code === 'string' ? (err as any).code : null);
+
+  const message =
+    body.message ??
+    body.error ??
+    body.detail ??
+    (err as any)?.message ??
+    'Error desconocido al procesar el vínculo presupuesto-cálculo.';
+
+  const detallesRaw = body.detalles;
+  const detalles: Array<string | CalBudgetConflictDetail> = Array.isArray(detallesRaw)
+    ? (detallesRaw as Array<string | CalBudgetConflictDetail>)
+    : [];
+
+  const existingBudgetId =
+    body.existingBudgetId != null ? Number(body.existingBudgetId) : null;
+
+  return {
+    status,
+    code: (code as CalBudgetErrorCode | string | null) ?? null,
+    message: String(message),
+    detalles,
+    existingBudgetId: Number.isFinite(existingBudgetId as number)
+      ? existingBudgetId
+      : null,
+    raw: err,
+  };
+}
+
 /** Servicio ──────────────────────────────────────────────── */
 
 @Injectable({ providedIn: 'root' })
@@ -88,7 +169,7 @@ export class CalpresupuestodbService {
    * Base URL del router `routes.cal.inc.presupuesto.js`.
    * Ajusta según tu configuración de API (environment.apiUrl).
    */
-  private readonly baseUrl = '/api/cal-budget';
+  private readonly baseUrl = environment.apiCalIncPresupuesto;
 
   // ── POST /nuevo ──────────────────────────────────────────
   /** Crea un vínculo individual en `cal_budget`: { budget_id, calc_id } */

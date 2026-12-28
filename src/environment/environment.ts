@@ -45,7 +45,7 @@ export const environment = {
     apiCalDataSheet: `${baseUrl}/cal-data-sheet`,
   // Rutas de validacion y almacenamiento del presupuesto (budget)
     apiPresupuesto: `${baseUrl}/presupuesto`,
-    apiCalIncPresupuesto: `${baseUrl}/cal-inc-p0resupuesto`,
+    apiCalIncPresupuesto: `${baseUrl}/cal-inc-presupuesto`,
 
   // Rutas del server procesamiento con IA
     apiImagen: `${iaBaseUrl}/tablas`,
