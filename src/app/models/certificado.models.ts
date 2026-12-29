@@ -9,7 +9,6 @@ export interface Certificado {
   calibration_interval?: number; // Intervalo de calibracion en meses
   resolution: number; //Resolucion del instrumento
   entity: string; // Measured entity / purpose
-  cert_type: string; // Certificate type
   comments: string; // General comments
   active: boolean; // Is active
   data: CertificadoData | Record<string, any>; // JSON data

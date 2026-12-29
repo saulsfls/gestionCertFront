@@ -119,8 +119,6 @@ export class Listcert implements OnInit {
       if (e) eq.add(e);
       const en = String(c.entity ?? '').trim();
       if (en) ent.add(en);
-      const ti = String(c.cert_type ?? '').trim();
-      if (ti) tip.add(ti);
     }
 
     this.equiposDisponibles = Array.from(eq)
@@ -155,7 +153,6 @@ export class Listcert implements OnInit {
       // 2) Selects
       if (eq && String(cert.equipment_id ?? '') !== eq) return false;
       if (ent && String(cert.entity ?? '') !== ent) return false;
-      if (tip && String(cert.cert_type ?? '') !== tip) return false;
 
       // 3) Rango de fechas
       const dCal = this.parseFecha(cert.date_cal);
@@ -180,10 +177,7 @@ export class Listcert implements OnInit {
       const matchEnt = cert.entity
         ? cert.entity.toLowerCase().includes(termino)
         : false;
-      const matchTipo = cert.cert_type
-        ? cert.cert_type.toLowerCase().includes(termino)
-        : false;
-      return matchEq || matchId || matchCc || matchName || matchEnt || matchTipo;
+      return matchEq || matchId || matchCc || matchName || matchEnt ;
     });
   }
 
@@ -337,7 +331,6 @@ export class Listcert implements OnInit {
         valor: c.resolution != null ? String(c.resolution) : '—',
       },
       { clave: 'entity', etiqueta: 'Entidad', valor: c.entity || '—' },
-      { clave: 'cert_type', etiqueta: 'Tipo Certificado', valor: c.cert_type || '—' },
       { clave: 'comments', etiqueta: 'Comentarios', valor: c.comments || '—' },
       { clave: 'estado', etiqueta: 'Estado', valor: c.active ? 'Activo' : 'Inactivo' },
     ];

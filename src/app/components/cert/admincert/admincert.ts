@@ -421,7 +421,6 @@ async verificarPassword(): Promise<void> {
         ['F. Calibración', cert.date_cal || 'N/A'],
         ['F. Certificado', cert.date_cc || 'N/A'],
         ['Entidad', cert.entity || 'N/A'],
-        ['Tipo', cert.cert_type || 'N/A'],
         ['Comentarios', cert.comments || 'N/A'],
       ];
 

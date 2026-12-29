@@ -68,7 +68,6 @@ export class Editcert implements OnInit {
     'name_equipment',
     'cc',
     'calibration_interval',
-    'cert_type',
     'active',
   ];
 
@@ -81,7 +80,6 @@ export class Editcert implements OnInit {
     calibration_interval: 0,
     resolution: 0,
     entity: '',
-    cert_type: '',
     comments: '',
     active: true,
     data: {}

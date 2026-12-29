@@ -244,7 +244,7 @@
     <div class="tarjetas-resumen">
       <div class="tarjeta">
         <span class="label">u combinada</span>
-        <span class="valor">{{ fmt4(resultadoCombinado.uncertaintyCombinada) }}</span>
+        <span class="valor">{{ fmt4(resultadoCombinado.uncertaintyCombinada) }} {{ selectedUnit || '—' }}</span>
       </div>
       <div class="tarjeta">
         <span class="label">Grados de libertad efectivos</span>
@@ -257,11 +257,11 @@
       </div>
       <div class="tarjeta">
         <span class="label">Coef. expansión (k)</span>
-        <span class="valor">{{ fmt4(resultadoCombinado.coefExpansion) }}</span>
+        <span class="valor">{{ fmt4(resultadoCombinado.coefExpansion) }} </span>
       </div>
       <div class="tarjeta destacada">
         <span class="label">U expandida (K=2)</span>
-        <span class="valor">{{ fmtSig2(resultadoCombinado.uncertaintyExpandidaK2) }}</span>
+        <span class="valor">{{ fmtSig2(resultadoCombinado.uncertaintyExpandidaK2) }} {{ selectedUnit || '—' }}</span>
       </div>
     </div>
 
@@ -299,13 +299,13 @@
           </td>
         </tr>
       </tbody>
-      <tfoot>
+      <!--<tfoot>
         <tr>
           <td colspan="2"><strong>Incertidumbre combinada</strong></td>
           <td class="num"><strong>{{ fmt4(resultadoCombinado.uncertaintyCombinada) }}</strong></td>
           <td></td>
         </tr>
-      </tfoot>
+      </tfoot>-->
     </table>
 
   </div>

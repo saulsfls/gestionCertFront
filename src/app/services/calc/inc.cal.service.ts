@@ -14,7 +14,8 @@ import {
 } from '../../models/inc.cal.models';
 
 
-const DOF_INF = 1e100;
+const DOF_INF = 1e100; //Definicion de grados infinitos
+const DOF = 100; // Grados de libertad definidos
 
 @Injectable({ providedIn: 'root' })
 export class IncCalService {
@@ -42,7 +43,7 @@ export class IncCalService {
 
     const uncertainty = this.stats.weightedMean(derivaIndividual,tiempoIntermedio) * intervaloCalibracion / Math.sqrt(3);
 
-    return { uncertainty, dof: DOF_INF };
+    return { uncertainty, dof: DOF };
   }
 
   // 2. REPETIBILIDAD — ISO 5725-3 & NIST/SEMATECH (portado de R)
@@ -132,10 +133,10 @@ export class IncCalService {
       media,
       varianza,
       uncertainty,
-      dof: DOF_INF,
+      dof: DOF,
     });
 
-    return { uncertainty, dof: DOF_INF };
+    return { uncertainty, dof: DOF };
   }
 
   // 5. SESGO — JCGM 100:2008
@@ -162,7 +163,7 @@ export class IncCalService {
       uncertainty = this.stats.mean(absdiffs);
     }
 
-    return { uncertainty, dof: DOF_INF };
+    return { uncertainty, dof: DOF };
   }
 
   // 6. INCERTIDUMBRE ESTÁNDAR DE LA REFERENCIA
@@ -172,7 +173,7 @@ export class IncCalService {
       throw new Error('incertidumbres no puede estar vacío');
     }
     const uncertainty = incertidumbres[incertidumbres.length - 1] / 2;
-    return { uncertainty, dof: DOF_INF };
+    return { uncertainty, dof: DOF };
   }
 
   calcularAnova(
@@ -370,8 +371,8 @@ calcularIncertidumbreCombinada(input: CombinadaInput): CombinadaOutput {
   if (uncertaintyCombinada === 0) {
     return {
       uncertaintyCombinada: 0,
-      dofEfectivos: DOF_INF,
-      coefExpansion: this.stats.qtUpper(0.025, DOF_INF),
+      dofEfectivos: DOF,
+      coefExpansion: this.stats.qtUpper(0.025, DOF),
       uncertaintyExpandida: 0,
       uncertaintyExpandidaK2: 0,
     };

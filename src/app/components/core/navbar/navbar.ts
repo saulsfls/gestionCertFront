@@ -4,6 +4,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../../services/auth/auth.service';
 
 type DropdownName = 'herramientas' | 'certificados' | 'cmc' | 'incertidumbres' | 'toma_datos' | 'calculo';
+type SubmenuName = 'certificadosAdmin' | 'tomaAdmin';
 
 @Component({
   selector: 'app-navbar',
@@ -17,7 +18,6 @@ export class Navbar {
   private authService = inject(AuthService);
   isLoggedIn = this.authService.isLoggedIn;
 
-  // Estado de cada dropdown
   dropdowns: Record<DropdownName, boolean> = {
     herramientas: false,
     certificados: false,
@@ -27,17 +27,53 @@ export class Navbar {
     calculo: false,
   };
 
-  /** Cierra todos los dropdowns al hacer clic fuera */
-  @HostListener('document:click')
-  closeAllDropdowns(): void {
-    this.dropdowns = { herramientas: false, certificados: false, cmc: false, incertidumbres: false, toma_datos:false, calculo: false };
+  submenus: Record<SubmenuName, boolean> = {
+    certificadosAdmin: false,
+    tomaAdmin : false
+  };
+
+  private resetDropdowns(): Record<DropdownName, boolean> {
+    return {
+      herramientas: false,
+      certificados: false,
+      cmc: false,
+      incertidumbres: false,
+      toma_datos: false,
+      calculo: false,
+    };
   }
 
-  /** Abre/cierra un dropdown (y cierra los demás) */
+  private resetSubmenus(): Record<SubmenuName, boolean> {
+    return {
+      certificadosAdmin: false,
+      tomaAdmin: false,
+    };
+  }
+
+  @HostListener('document:click')
+  closeAllDropdowns(): void {
+    this.dropdowns = this.resetDropdowns();
+    this.submenus = this.resetSubmenus();
+  }
+
+  closeAllMenus(): void {
+    this.isCollapsed = true;
+    this.closeAllDropdowns();
+  }
+
   toggleDropdown(event: Event, name: DropdownName): void {
-    event.stopPropagation(); // evita que el HostListener lo cierre al instante
+    event.stopPropagation();
     const wasOpen = this.dropdowns[name];
-    this.dropdowns = { herramientas: false, certificados: false, cmc: false, incertidumbres: false, toma_datos:false, calculo: false};
+    this.dropdowns = this.resetDropdowns();
+    this.submenus = this.resetSubmenus();
     this.dropdowns[name] = !wasOpen;
+  }
+
+  toggleSubmenu(event: Event, key: SubmenuName): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const wasOpen = this.submenus[key];
+    this.submenus = this.resetSubmenus();
+    this.submenus[key] = !wasOpen;
   }
 }

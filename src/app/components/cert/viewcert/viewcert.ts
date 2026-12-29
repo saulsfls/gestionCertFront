@@ -313,7 +313,6 @@ export class Viewcert implements OnInit {
         ['Intervalo de Calibración', c.calibration_interval ?? ''],
         ['Resolución', c.resolution ?? ''],
         ['Entidad Emisora', c.entity ?? ''],
-        ['Tipo de Certificado', c.cert_type ?? ''],
         ['Comentarios', c.comments ?? ''],
         ['Activo', c.active ? 'Sí' : 'No'],
       ];

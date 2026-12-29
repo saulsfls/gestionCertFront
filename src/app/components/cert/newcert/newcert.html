@@ -72,7 +72,7 @@
       </div>
 
       <!-- Folio / CC -->
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label for="cc" class="form-label fw-bold">
           <i class="bi bi-upc-scan me-1 text-secondary"></i>Folio / CC <span class="text-danger">*</span>
         </label>
@@ -87,7 +87,7 @@
       </div>
 
       <!-- Fecha de Calibración -->
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label for="date_cal" class="form-label fw-bold">
           <i class="bi bi-calendar-check me-1 text-secondary"></i>Fecha de Calibración
         </label>
@@ -95,7 +95,7 @@
       </div>
 
       <!-- Fecha del Certificado -->
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label for="date_cc" class="form-label fw-bold">
           <i class="bi bi-calendar-event me-1 text-secondary"></i>Fecha del Certificado
         </label>
@@ -103,27 +103,15 @@
       </div>
 
       <!-- Entidad Emisora -->
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label for="entity" class="form-label fw-bold">
           <i class="bi bi-building me-1 text-secondary"></i>Entidad emisora
         </label>
         <input type="text" id="entity" class="form-control" maxlength="30" [(ngModel)]="certificado.entity" placeholder="LECOE">
       </div>
 
-      <!-- Tipo de Certificado -->
-      <div class="col-md-6">
-        <label for="cert_type" class="form-label fw-bold">
-          <i class="bi bi-award me-1 text-secondary"></i>Tipo de certificado
-        </label>
-        <select id="cert_type" class="form-select" [(ngModel)]="certificado.cert_type">
-          <option value="" disabled>Seleccione una opción</option>
-          <option value="Certificado">Certificado</option>
-          <option value="Especificaciones del fabricante">Especificaciones del fabricante</option>
-        </select>
-      </div>
-
       <!-- Intervalo de calibración -->
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label for="calibration_interval" class="form-label fw-bold">
           <i class="bi bi-clock-history me-1 text-secondary"></i>Intervalo de Calibración (meses)
         </label>
@@ -137,7 +125,7 @@
       </div>
 
       <!-- Resolución del instrumento -->
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label for="resolution" class="form-label fw-bold">
           <i class="bi bi-crosshair me-1 text-secondary"></i>Resolución del Instrumento
         </label>

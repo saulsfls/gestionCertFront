@@ -48,7 +48,6 @@
           <div class="col-md-3"><strong>Fecha Calibración:</strong> {{ certificado.date_cal | date:'dd/MM/yyyy' }}</div>
           <div class="col-md-3"><strong>Fecha Certificado:</strong> {{ certificado.date_cc | date:'dd/MM/yyyy' }}</div>
           <div class="col-md-3"><strong>Entidad:</strong> {{ certificado.entity || 'N/A' }}</div>
-          <div class="col-md-6"><strong>Tipo:</strong> {{ certificado.cert_type || 'N/A' }}</div>
           <div class="col-md-6"><strong>Activo: </strong> <span class="badge" [ngClass]="certificado.active ? 'bg-success' : 'bg-danger'">{{ certificado.active ? 'Sí' : 'No' }}</span></div>
           <div class="col-12"><strong>Comentarios:</strong> {{ certificado.comments || 'Sin comentarios' }}</div>
         </div>

@@ -45,65 +45,64 @@
             </a>
             <ul class="dropdown-menu" [class.show]="dropdowns.certificados">
               <li>
-                <a class="dropdown-item" routerLink="/new-cert" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.certificados = false">
+                <a class="dropdown-item" routerLink="/new-cert" routerLinkActive="active" (click)="closeAllMenus()">
                   <i class="bi bi-file-earmark-plus me-2 text-success"></i>Crear certificado
                 </a>
               </li>
               <li>
-                <a class="dropdown-item" routerLink="/list-cert" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.certificados = false">
+                <a class="dropdown-item" routerLink="/list-cert" routerLinkActive="active" (click)="closeAllMenus()">
                   <i class="bi bi-list-ul me-2 text-primary"></i>Lista de certificados
                 </a>
               </li>
               <li>
-                <a class="dropdown-item" routerLink="/view-pt" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.certificados = false">
-                  <i class="bi bi-list-columns-reverse me-2 text-warning"></i>Lista de Procedimientos Tecnicos
-                </a>
-              </li>
-              <li>
-                <a class="dropdown-item" routerLink="/pimage" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.certificados = false">
+                <a class="dropdown-item" routerLink="/pimage" routerLinkActive="active" (click)="closeAllMenus()">
                   <i class="bi bi-image me-2 text-warning"></i>Procesar imagen
                 </a>
               </li>
-              <li><hr class="dropdown-divider"></li>
-              <li>
-                <a class="dropdown-item" routerLink="/admin-cert" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.certificados = false">
-                  <i class="bi bi-sliders me-2 text-danger"></i>Administrar certificados
-                </a>
-              </li>
-              <li>
-                <a class="dropdown-item" routerLink="/admin-titles-units" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.certificados = false">
-                  <i class="bi bi-rulers me-2 text-danger"></i>Administrar Títulos y Unidades
-                </a>
-              </li>
-            </ul>
-          </li>
 
-          <!-- CMC -->
-          <li class="nav-item dropdown" routerLinkActive="active" [class.show]="dropdowns.cmc">
-            <a
-              class="nav-link dropdown-toggle"
-              href="javascript:void(0)"
-              role="button"
-              [attr.aria-expanded]="dropdowns.cmc"
-              (click)="toggleDropdown($event, 'cmc')">
-              <i class="bi bi-graph-up-arrow me-1"></i>CMC
-            </a>
-            <ul class="dropdown-menu" [class.show]="dropdowns.cmc">
-              <li>
-                <a class="dropdown-item" routerLink="/cmc-create" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.cmc = false">
-                  <i class="bi bi-plus-circle me-2 text-success"></i>Calcular un nuevo CMC
-                </a>
-              </li>
-              <li>
-                <a class="dropdown-item" routerLink="/calcmc" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.cmc = false">
-                  <i class="bi bi-calculator me-2 text-warning"></i>Módulo de cálculo del CMC
-                </a>
-              </li>
               <li><hr class="dropdown-divider"></li>
-              <li>
-                <a class="dropdown-item" routerLink="/cmc-list" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.cmc = false">
-                  <i class="bi bi-card-list me-2 text-primary"></i>Lista de CMC
+
+              <li
+                class="nav-item dropend submenu-parent"
+                routerLinkActive="active"
+                [class.show]="submenus.certificadosAdmin">
+                <a
+                  class="dropdown-item dropdown-toggle d-flex justify-content-between align-items-center"
+                  href="javascript:void(0)"
+                  role="button"
+                  [attr.aria-expanded]="submenus.certificadosAdmin"
+                  (click)="toggleSubmenu($event, 'certificadosAdmin')">
+                  <span><i class="bi bi-folder2-open me-2 text-primary"></i>Administración</span>
                 </a>
+                <ul class="dropdown-menu submenu" [class.show]="submenus.certificadosAdmin">
+                   <li>
+                    <a
+                      class="dropdown-item"
+                      routerLink="/view-pt"
+                      routerLinkActive="active"
+                      (click)="closeAllMenus()">
+                      <i class="bi bi-list-check me-2 text-warning"></i>Lista de Procedimientos Tecnicos
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      class="dropdown-item"
+                      routerLink="/admin-cert"
+                      routerLinkActive="active"
+                      (click)="closeAllMenus()">
+                       <i class="bi bi-sliders me-2 text-danger"></i>Administrar certificados
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      class="dropdown-item"
+                      routerLink="/admin-titles-units"
+                      routerLinkActive="active"
+                      (click)="closeAllMenus()">
+                     <i class="bi bi-rulers me-2 text-danger"></i>Administrar Títulos y Unidades
+                    </a>
+                  </li>
+                </ul>
               </li>
             </ul>
           </li>
@@ -130,19 +129,34 @@
                 </a>
               </li>
               <li><hr class="dropdown-divider"></li>
-              <li>
-                <a class="dropdown-item" routerLink="/inc-admin" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.toma_datos = false">
-                  <i class="bi bi-gear me-2 text-secondary"></i>Configuración de incertidumbres
+
+              <li
+                class="nav-item dropend submenu-parent"
+                routerLinkActive="active"
+                [class.show]="submenus.certificadosAdmin">
+                <a
+                  class="dropdown-item dropdown-toggle d-flex justify-content-between align-items-center"
+                  href="javascript:void(0)"
+                  role="button"
+                  [attr.aria-expanded]="submenus.tomaAdmin"
+                  (click)="toggleSubmenu($event, 'tomaAdmin')">
+                  <span><i class="bi bi-gear me-2 text-primary"></i>Configuración y Administración</span>
                 </a>
+                <ul class="dropdown-menu submenu" [class.show]="submenus.tomaAdmin">
+                   <li>
+                    <a class="dropdown-item" routerLink="/inc-admin" routerLinkActive="active" (click)="closeAllMenus()">
+                      <i class="bi bi-gear me-2 text-secondary"></i>Configuración de incertidumbres
+                    </a>
+                  </li>
+                  <li>
+                    <a class="dropdown-item" routerLink="/hoja-datos-admin" routerLinkActive="active" (click)="closeAllMenus()">
+                      <i class="bi bi-sliders me-2 text-danger"></i>Administración de hojas de datos
+                    </a>
+                  </li>
+                </ul>
               </li>
-              <li><hr class="dropdown-divider"></li>
-              <li>
-                <a class="dropdown-item" routerLink="/hoja-datos-admin" routerLinkActive="active" (click)="isCollapsed = true; dropdowns.toma_datos = false">
-                  <i class="bi bi-sliders me-2 text-danger"></i>Administración de hojas de datos
-                </a>
-              </li>
-            </ul>
-          </li>
+          </ul>
+
 
           <!-- Cálculo -->
           <li class="nav-item dropdown" routerLinkActive="active" [class.show]="dropdowns.calculo">

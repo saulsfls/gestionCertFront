@@ -15,6 +15,7 @@ import { IncertidumbreService } from '../../../services/database/home/incertidum
 import { CalDataSheet } from '../../../services/database/result/incaldb.service';
 import { DataSheet } from '../../../models/hojadatos.models';
 import { Uncertainty } from '../../../models/incertidumbre.model';
+import { fmtSig2 } from '../../../models/r.stats.util';
 
 export interface CalculoHojaRow {
   key: string;
@@ -421,8 +422,8 @@ export class Listcalinc implements OnInit {
         icono: 'bi-rulers',
       },
       {
-        etiqueta: 'Valor de incertidumbre',
-        valor: this.formatearNumero(f.uncertainty),
+        etiqueta: 'Grados de libertad',
+        valor: this.helpergl(f.calUncertainty.dof),
         icono: 'bi-graph-up-arrow',
       },
       {
@@ -431,6 +432,15 @@ export class Listcalinc implements OnInit {
         icono: 'bi-calendar-check',
       },
     ];
+  }
+
+  helpergl( n:number ): string{
+    if(n===0){
+      return '∞';
+    }
+    else{
+      return n.toString();
+    }
   }
 
   async marcarComoObsoleta(fila: CalculoHojaRow): Promise<void> {
@@ -553,5 +563,9 @@ export class Listcalinc implements OnInit {
       month: '2-digit',
       year: 'numeric',
     });
+  }
+
+  fmtSig2(n: number | null | undefined): string {
+    return fmtSig2(n);
   }
 }

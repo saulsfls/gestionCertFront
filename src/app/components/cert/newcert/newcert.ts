@@ -88,7 +88,7 @@ export class Newcert implements OnInit {
   certificado: Certificado = {
     equipment_id: '', name_equipment: '', cc: '',
     date_cal: '', date_cc: '', calibration_interval: 0, resolution: 0,
-    entity: '', cert_type: '', comments: '', active: true, data: {}
+    entity: '',  comments: '', active: true, data: {}
   };
 
   resultTables: ResultTable[] = [];
@@ -1717,7 +1717,6 @@ export class Newcert implements OnInit {
     else if (!/^[A-Za-z0-9\-_/ ]+$/.test(c.cc.trim())) errores.push('• El "Folio (cc)" contiene caracteres no permitidos.');
 
     if (!c.entity?.trim()) errores.push('• La "Entidad" es obligatoria.');
-    if (!c.cert_type?.trim()) errores.push('• El "Tipo de Certificado" es obligatorio.');
 
     const hoy = this.hoyLocal();
     const fechaCal = this.parseFechaLocal(c.date_cal);
@@ -1842,7 +1841,6 @@ export class Newcert implements OnInit {
       name_equipment: (this.certificado.name_equipment ?? '').trim(),
       cc: (this.certificado.cc ?? '').trim(),
       entity: (this.certificado.entity ?? '').trim(),
-      cert_type: (this.certificado.cert_type ?? '').trim(),
       data: this.obtenerJsonEstructurado()
     };
 
@@ -1878,7 +1876,7 @@ export class Newcert implements OnInit {
     this.certificado = {
       equipment_id: '', name_equipment: '', cc: '',
       date_cal: '', date_cc: '', calibration_interval: 0, resolution: 0,
-      entity: '', cert_type: '', comments: '', active: true, data: {}
+      entity: '', comments: '', active: true, data: {}
     };
     this.patronSeleccionado = null;
     this.resultTables = [this.crearEstructuraTablaInicial()];
