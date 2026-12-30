@@ -93,4 +93,18 @@ export class CertService {
       `${this.apiUrl}/equipos/${encodeURIComponent(equipmentId)}/tablas`
     );
   }
+
+  obtenerResoluciones(equipmentId: string): Observable<any>{
+    return this.http.get<any[]>(`${this.apiUrl}/certificados/${encodeURIComponent(equipmentId)}/resolution`)
+  }
+
+  actualizarResolucion(equipmentId: string, resolution: number): Observable<ApiResponse<any>> {
+    return this.http.put<ApiResponse<any>>(
+      `${this.apiUrl}/certificados/${encodeURIComponent(equipmentId)}/resolutionSave`,
+        {
+          resolution,
+          actor: this.actor,
+        }
+    );
+  }
 }

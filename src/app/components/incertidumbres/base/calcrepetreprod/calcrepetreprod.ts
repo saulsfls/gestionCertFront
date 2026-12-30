@@ -2,10 +2,12 @@ import {
   ChangeDetectorRef,
   Component,
   OnInit,
+  signal,
   inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
 
 import { AlertService } from '../../../../services/core/alert.service';
 import { HojadatosService } from '../../../../services/database/home/hojadatos.service';
@@ -19,6 +21,7 @@ import { IncertidumbreService } from '../../../../services/database/home/incerti
 import { DataSheet } from '../../../../models/hojadatos.models';
 import { UncertaintyOutput } from '../../../../models/inc.cal.models';
 import { fmtSig2 } from '../../../../models/r.stats.util';
+import { CertService } from '../../../../services/database/home/cert.service';
 
 // ── Tipos locales ──
 interface DataTableRaw {
@@ -91,6 +94,7 @@ interface ResolucionDetalle {
 interface ResultadoCalculo {
   unit: string;
   ref_value: number;
+  resolution?: number;
   nTablas: number;
   nPorColumna: number[];
   nMin: number;
@@ -151,6 +155,7 @@ export class Calcrepetreprod implements OnInit {
   private readonly incaldb = inject(IncaldbService);
   private readonly incertidumbreService = inject(IncertidumbreService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly cert = inject(CertService);
 
 
 
@@ -162,6 +167,7 @@ export class Calcrepetreprod implements OnInit {
   referenciasDisponibles: ReferenciaOpcion[] = [];
   selectedRefKey = '';
   sinHojasParaPt = false;
+  resolution : number = 0;
 
   // ── Calibración del patrón ──
   mesesCalibracionPatron: number | null = null;
@@ -261,30 +267,70 @@ export class Calcrepetreprod implements OnInit {
     });
   }
 
-  private async cargarCatalogoIncertidumbres(): Promise<void> {
-    const claves = [
-      this.CLAVE_REPETIBILIDAD,
-      this.CLAVE_REPRODUCIBILIDAD,
-      this.CLAVE_RESOLUCION,
-    ];
+  private cargarResolution(equipmentId: string): void {
+    //const equipmentId = '810-0000+620-0000';
+    this.cert.obtenerResoluciones(equipmentId).subscribe({
+      next: (res) => {
+        console.log(`Resoluciones del ${equipmentId}: `, res);
 
-    await Promise.all(
-      claves.map(async (clave) => {
-        try {
-          const res = await this.obtenerIncertidumbrePorClave(clave);
-          // Si tu obtenerPorClave solo devuelve { id }, ajusta el helper para
-          // aceptar el objeto completo de res.data (clave, name, distribution).
-          if (res?.id) {
-            this.catalogoIncertidumbres[clave] = {
-              ...(this.catalogoIncertidumbres[clave] ?? this.catalogoFallback[clave]),
-              id: res.id,
-            };
-          }
-        } catch {
-          // Mantiene el fallback local si no hay respuesta
+        const data = Array.isArray(res?.data) ? res.data : [];
+
+        // 1. Array vacío -> no existen certificados asociados
+        if (data.length === 0) {
+          this.resolution = 0;
+          this.alert.warning(
+            `No existen certificados de calibración asociados a este equipamiento (${this.selectedEquipmentId}).`,
+            'Sin certificados'
+          );
+          return;
         }
-      })
-    );
+
+        // Extrae y convierte a número las resoluciones entregadas por el back
+        const resoluciones = data
+          .map((item: { resolution?: string | number }) => Number(item?.resolution))
+          .filter((val: number) => Number.isFinite(val));
+
+        if (resoluciones.length === 0) {
+          this.resolution = 0;
+          this.alert.warning(
+            `No existen certificados de calibración asociados a este equipamiento (${this.selectedEquipmentId}).`,
+            'Sin certificados'
+          );
+          return;
+        }
+
+        // Calcula frecuencia y resolución que más se repite
+        const conteo = new Map<number, number>();
+        let maxFrecuencia = 0;
+        let masRepetida = resoluciones[0];
+
+        for (const valor of resoluciones) {
+          const freq = (conteo.get(valor) ?? 0) + 1;
+          conteo.set(valor, freq);
+
+          if (freq > maxFrecuencia) {
+            maxFrecuencia = freq;
+            masRepetida = valor;
+          }
+        }
+
+        this.resolution = masRepetida;
+
+        // 2. Valida que todos los números sean iguales
+        const primera = resoluciones[0];
+        const todasIguales = resoluciones.every((valor: any) => valor === primera);
+
+        if (!todasIguales) {
+          this.alert.warning(
+            `Hay inconsistencias en las resoluciones almacenadas para el equipamiento "${this.selectedEquipmentId}". Se asignó ${masRepetida}.`,
+            'Inconsistencias en resoluciones'
+          );
+        }
+      },
+      error: (error) => {
+        console.log('No se pudieron cargar las resoluciones', error);
+      }
+    });
   }
 
   onEquipmentChange(): void {
@@ -933,9 +979,129 @@ export class Calcrepetreprod implements OnInit {
     this.cdr.detectChanges();
 
     try {
-      // ── 1) Resolución (cifras significativas + u = res/(2√3)) ──
+      // ── 1) Resolución temporal (cifras significativas + u = res/(2√3)) ──
       const resolucionDetalle =
         this.construirResolucionDetalle(datosPorOperador);
+
+      const digitosValidos = (resolucionDetalle.cifrasPorValor || [])
+        .map((c: { digitosResolucion?: number | string | null }) =>
+          Number(c?.digitosResolucion)
+        )
+        .filter((n: number) => Number.isFinite(n));
+
+      if (digitosValidos.length === 0) {
+        throw new Error(
+          'No se pudieron obtener digitosResolucion válidos en el detalle temporal.'
+        );
+      }
+
+      const digitosUnicos = Array.from(new Set(digitosValidos)).sort((a, b) => a - b);
+      const resolucionTemporal = digitosUnicos[0]; // Prioridad: el más pequeño
+
+      if (digitosUnicos.length > 1) {
+        console.warn('[calcrepetreprod] digitosResolucion distintos en arreglo temporal.', {
+          digitosUnicos,
+          resolucionTemporal,
+        });
+        this.alert.warning(
+          `Se detectaron distintos digitosResolucion en los datos (${digitosUnicos.join(', ')}). ` +
+            `Se priorizará el más pequeño: ${resolucionTemporal}.`,
+          'Resoluciones distintas en datos'
+        );
+      }
+
+      // Asignar resolución prioritaria del arreglo temporal
+      this.resolution = resolucionTemporal;
+
+      // Consultar resoluciones almacenadas en backend y validar consistencia
+      const equipmentId = (this.selectedEquipmentId || '').trim();
+      let resolucionesBackend: number[] = [];
+      let hayCertificados = false;
+
+      if (equipmentId) {
+        try {
+          const resBack: any = await firstValueFrom(
+            this.cert.obtenerResoluciones(equipmentId)
+          );
+          const dataBack = Array.isArray(resBack?.data) ? resBack.data : [];
+
+          if (dataBack.length === 0) {
+            this.alert.warning(
+              `No existen certificados de calibración asociados a este equipamiento (${equipmentId}).`,
+              'Sin certificados'
+            );
+          } else {
+            hayCertificados = true;
+            resolucionesBackend = dataBack
+              .map((item: { resolution?: string | number }) => Number(item?.resolution))
+              .filter((v: number) => Number.isFinite(v));
+          }
+        } catch (err) {
+          console.error('[calcrepetreprod] Error al consultar resoluciones del backend:', err);
+          this.alert.warning(
+            'No se pudieron consultar las resoluciones almacenadas en el servidor.',
+            'Advertencia de consulta'
+          );
+        }
+      }
+
+      const backendInconsistente =
+        hayCertificados &&
+        resolucionesBackend.length > 0 &&
+        !resolucionesBackend.every((v) => v === resolucionTemporal);
+
+      if (backendInconsistente) {
+        this.alert.warning(
+          `Hay inconsistencias en las resoluciones almacenadas para el equipamiento "${equipmentId}".`,
+          'Inconsistencias en resoluciones'
+        );
+
+        const confirmarActualizacion = await this.alert.confirm(
+          `La resolución prioritaria del cálculo es ${resolucionTemporal}. ` +
+            `¿Deseas actualizar el resto de resoluciones guardadas en los certificados del equipo "${equipmentId}"?`,
+          'Actualizar resoluciones',
+          {
+            type: 'question',
+            confirmText: 'Actualizar certificados',
+            cancelText: 'Mantener actuales',
+            dismissible: false,
+          }
+        );
+
+        if (confirmarActualizacion) {
+          try {
+            const respUpdate: any = await firstValueFrom(
+              this.cert.actualizarResolucion(equipmentId, resolucionTemporal)
+            );
+
+            if (respUpdate?.ok === false) {
+              this.alert.warning(
+                respUpdate?.message ?? 'No se pudieron actualizar las resoluciones.',
+                'Actualización incompleta'
+              );
+            } else {
+              this.alert.success(
+                `Resoluciones actualizadas a ${resolucionTemporal} para el equipo "${equipmentId}".`,
+                'Resoluciones actualizadas'
+              );
+            }
+          } catch (err: any) {
+            console.error('[calcrepetreprod] Error al actualizar resoluciones:', err);
+            const msg =
+              err?.status === 404
+                ? `No se encontró el equipo "${equipmentId}".`
+                : (err?.error?.message ?? 'Error interno al actualizar las resoluciones.');
+            this.alert.error(msg, 'Error al actualizar');
+          }
+
+          // Si el usuario confirmó, entra en la modificación de la incertidumbre
+          if (typeof (this as any).modificarIncertidumbre === 'function') {
+            await (this as any).modificarIncertidumbre(resolucionTemporal);
+          } else if (typeof (this as any).actualizarIncertidumbrePorResolucion === 'function') {
+            await (this as any).actualizarIncertidumbrePorResolucion(resolucionTemporal);
+          }
+        }
+      }
 
       if (resolucionDetalle.hayCifrasDistintas) {
         const distintas = Array.from(
@@ -1020,32 +1186,6 @@ export class Calcrepetreprod implements OnInit {
         valoresAbsolutos.reduce((acc, v) => acc + v, 0) / valoresAbsolutos.length;
       const valorReferenciaResolucion = hayVariasCifras ? valMin : valPromedio;
 
-      if (hayVariasCifras) {
-        console.log(
-          '[calcrepetreprod] Decisión resolución: 2 o más cifras significativas distintas -> se envía MÍNIMO absoluto y cifra MÁXIMA.',
-          {
-            cifrasUnicas,
-            cifraSeleccionada,
-            valorReferenciaResolucion,
-            valMin,
-            valPromedio,
-            valoresAbsolutos,
-          }
-        );
-      } else {
-        console.log(
-          '[calcrepetreprod] Decisión resolución: todas las cifras significativas son iguales (o hay 1 sola) -> se envía PROMEDIO absoluto y cifra única.',
-          {
-            cifrasUnicas,
-            cifraSeleccionada,
-            valorReferenciaResolucion,
-            valMin,
-            valPromedio,
-            valoresAbsolutos,
-          }
-        );
-      }
-
       const resolucionInput = {
         minSignifDigit: cifraSeleccionada,
       };
@@ -1063,16 +1203,6 @@ export class Calcrepetreprod implements OnInit {
         true
       );
 
-      console.log('[calcrepetreprod] Parámetros enviados a calcularResolucion:', {
-        absoluta: { input: resolucionInput, valRef: 0, esPorcentaje: false, resultado: resolucion },
-        porcentual: {
-          input: resolucionInput,
-          valRef: valorReferenciaResolucion,
-          esPorcentaje: true,
-          resultado: resolucionPct,
-        },
-      });
-
       // Aplicar valores formateados por operador
       let cursor = 0;
       for (const d of datosPorOperador) {
@@ -1088,16 +1218,10 @@ export class Calcrepetreprod implements OnInit {
       const nMax = Math.max(...ns);
       const longitudesDistintas = nMin !== nMax;
 
-      console.log('[calcrepetreprod] Decisión longitudes en resultado:', {
-        nPorColumna: ns,
-        nMin,
-        nMax,
-        longitudesDistintas,
-      });
-
       this.resultado = {
         unit,
         ref_value: refValue,
+        resolution: resolucionTemporal,
         nTablas: erroresAbsolutos.length,
         nPorColumna: ns,
         nMin,
@@ -1433,6 +1557,80 @@ export class Calcrepetreprod implements OnInit {
       this.guardando = false;
       this.cdr.detectChanges();
     }
+  }
+
+  private modificarResoluciones(resolution: number): void {
+    const equipmentId = this.selectedEquipmentId?.trim();
+
+    if (!equipmentId) {
+      this.alert.warning(
+        'Selecciona un equipo antes de actualizar las resoluciones.',
+        'Equipo no seleccionado'
+      );
+      return;
+    }
+
+    if (!Number.isFinite(resolution)) {
+      this.alert.warning(
+        'La resolución ingresada no es un número válido.',
+        'Resolución inválida'
+      );
+      return;
+    }
+
+    this.alert
+      .confirm(
+        `Se detectaron inconsistencias en las resoluciones del equipo "${equipmentId}". ¿Deseas actualizar el resto de resoluciones guardadas en los certificados a ${resolution}?`,
+        'Actualizar resoluciones',
+        {
+          type: 'question',
+          confirmText: 'Actualizar certificados',
+          cancelText: 'Mantener actuales',
+          dismissible: false,
+        }
+      )
+      .then((confirmar) => {
+        if (!confirmar) {
+          this.resolution = resolution;
+          this.cdr.detectChanges();
+          return;
+        }
+
+        this.cert.actualizarResolucion(equipmentId, resolution).subscribe({
+          next: (res) => {
+            if (!res?.ok) {
+              this.alert.warning(
+                res?.message ?? 'No se pudo actualizar la resolución del equipo.',
+                'Actualización incompleta'
+              );
+              this.cdr.detectChanges();
+              return;
+            }
+
+            this.resolution = resolution;
+            this.alert.success(
+              `Resolución actualizada a ${resolution} para el equipo "${equipmentId}".`,
+              'Resolución actualizada'
+            );
+            this.cargarResolution(equipmentId);
+            this.cdr.detectChanges();
+          },
+          error: (error) => {
+            console.error('Error al actualizar la resolución:', error);
+            const mensaje =
+              error?.status === 404
+                ? `No se encontró el equipo "${equipmentId}".`
+                : (error?.error?.message ?? 'Error interno al actualizar la resolución.');
+
+            this.alert.error(mensaje, 'Error al actualizar');
+            this.cdr.detectChanges();
+          },
+        });
+      })
+      .catch((err) => {
+        console.error('Error resolviendo confirmación de resoluciones:', err);
+        this.cdr.detectChanges();
+      });
   }
 
   private construirLabelIncertidumbre(

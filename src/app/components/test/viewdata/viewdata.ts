@@ -5,6 +5,7 @@ import {
   PatronCatalogoItem,
 } from '../../../../app/services/database/external/equipment.service';
 import { PtService } from '../../../services/database/external/pt.service';
+import { CertService } from '../../../services/database/home/cert.service';
 
 
 @Component({
@@ -18,16 +19,32 @@ export class Viewdata implements OnInit {
   private readonly equipmentService = inject(EquipmentService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly pt = inject(PtService);
+  private readonly cert = inject(CertService);
 
   // Signal para exponer el catálogo al template (opcional, para depurar)
   readonly patrones = signal<PatronCatalogoItem[]>([]);
+  readonly resolutions = signal<any>([]);
   readonly procedimientos = signal<any>([]);
   readonly cargando = signal<boolean>(false);
   readonly error = signal<string | null>(null);
 
   ngOnInit(): void {
     //this.cargarCatalogoPatrones();
-    this.cargarPt();
+    //this.cargarPt();
+    this.mostrarResolution();
+  }
+
+  private mostrarResolution():void{
+    const equipmentId = '810-0000+620-0000';
+    this.cert.obtenerResoluciones(equipmentId).subscribe({
+      next: (res) =>{
+        console.log(`Resoluciones del ${equipmentId}: `,res);
+        this.resolutions.set(res);
+      },
+      error: (error) => {
+        console.log('No se pudieron cargar las resoluciones', error)
+      }
+    });
   }
 
   private cargarPt():void{

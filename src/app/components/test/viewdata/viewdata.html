@@ -1,7 +1,7 @@
 <pre *ngIf="!cargando() && !error()">
-Total de Procedimientos Tecnicos: {{ procedimientos().length }}
+Total de Procedimientos Tecnicos: {{ resolutions().length }}
 
-{{ procedimientos() | json }}
+{{ resolutions() | json }}
 </pre>
 
 <div *ngIf="cargando()">Cargando catálogo de patrones…</div>

@@ -30,6 +30,7 @@ import { Viewpt } from './components/cert/viewpt/viewpt';
 import { Confpresupuesto } from './components/presupuesto/confpresupuesto/confpresupuesto';
 import { Viewpresupuesto } from './components/presupuesto/viewpresupuesto/viewpresupuesto';
 import { Listpresupuesto } from './components/presupuesto/listpresupuesto/listpresupuesto';
+import { Tomadatosspec } from './components/incertidumbres/tomadatos/tomadatosspec/tomadatosspec';
 //import { Repetyreprod } from './components/incertidumbres/base/repetyreprod/repetyreprod';
 
 export const routes: Routes = [
@@ -67,6 +68,7 @@ export const routes: Routes = [
       //Rutas de las hojas de datos
       { path: 'toma-datos-exp', component: Tomadatosexp, title: 'Toma de Reproducibilidad y Repetibilidad'},
       { path: 'toma-datos-cert', component: Tomadatoscert, title: 'Toma del certificado de calibracion'},
+      { path: 'toma-datos-spec', component: Tomadatosspec, title: 'Toma de datos del fabricante'},
       { path: 'toma-datos-exp-edit/:id', component: Edithojadatos, title: 'Editar Toma de Datos'},
       { path: 'hoja-datos-admin', component: Adminhojadatos, title: 'Administracion de hojas de datos'},
       { path: 'hoja-datos-view/:id', component: Viewhojadatos, title: 'Detalle de la hoja de datos'},
